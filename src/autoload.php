@@ -15,6 +15,9 @@ spl_autoload_register(
 		$parts = explode( '\\', substr( $class_name, 12 ) );
 		$file  = 'class-' . strtolower( str_replace( '_', '-', array_pop( $parts ) ) ) . '.php';
 		$path  = __DIR__ . '/' . ( $parts ? implode( '/', $parts ) . '/' : '' ) . $file;
+		if ( ! is_readable( $path ) ) {
+			$path = str_replace( '/class-', '/interface-', $path );
+		}
 		if ( is_readable( $path ) ) {
 			require_once $path;
 		}

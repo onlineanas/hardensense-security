@@ -10,6 +10,7 @@ namespace Hardensense\Admin;
 use Hardensense\Core\Permissions;
 use Hardensense\Core\Plugin;
 use Hardensense\Core\Safe_Mode;
+use Hardensense\Inventory\Scanner;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -100,12 +101,22 @@ final class Screen {
 	}
 
 	/**
-	 * Says when protection is off, on our page and the plugins page only.
+	 * Says when protection is off or something serious was found. Only on the plugins and updates pages, where people can act on it.
 	 */
 	public function notice() {
 		$screen = get_current_screen();
-		if ( ! $screen || ! in_array( $screen->base, array( 'plugins', 'plugins-network' ), true ) || ! Permissions::can_manage() ) {
+		if ( ! $screen || ! in_array( $screen->base, array( 'plugins', 'plugins-network', 'update-core', 'update-core-network' ), true ) || ! Permissions::can_manage() ) {
 			return;
+		}
+		$serious = array();
+		foreach ( Scanner::overview() as $item ) {
+			if ( in_array( $item['worst'], array( 'critical', 'high' ), true ) ) {
+				$serious[] = $item['name'];
+			}
+		}
+		if ( $serious ) {
+			/* translators: %s: names of plugins or themes. */
+			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( sprintf( __( 'Serious known vulnerabilities in: %s.', 'hardensense-security' ), implode( ', ', array_slice( $serious, 0, 5 ) ) ) ) . ' <a href="' . esc_url( self_admin_url( 'admin.php?page=' . self::SLUG . '#/inventory' ) ) . '">' . esc_html__( 'See what to do', 'hardensense-security' ) . '</a></p></div>';
 		}
 		$settings = $this->plugin->settings->get();
 		if ( $settings['paused'] && array_filter( $settings['modules'] ) ) {

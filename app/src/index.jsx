@@ -4,6 +4,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { dateI18n, getSettings } from '@wordpress/date';
 import { runChange } from './change';
+import { Inventory, countLevels } from './inventory';
 import './style.css';
 
 const api = apiFetch.default || apiFetch;
@@ -334,6 +335,30 @@ function Ring( { part, total } ) {
 	);
 }
 
+function Vulnerabilities( { scanner, go } ) {
+	const counts = countLevels( scanner.components );
+	const bad = scanner.components.filter( ( c ) => c.found.length ).length;
+	const updates = scanner.components.filter( ( c ) => c.update_to ).length;
+	const unchecked = scanner.components.filter( ( c ) => c.status === 'unchecked' ).length;
+	const serious = counts.critical + counts.high;
+	const title = bad
+		? sprintf( /* translators: %d: number of plugins, themes or WordPress itself. */ _n( '%d part of your site has a known vulnerability', '%d parts of your site have known vulnerabilities', bad, 'hardensense-security' ), bad )
+		: ! scanner.settings.source ? __( 'Vulnerabilities are not checked yet', 'hardensense-security' ) : unchecked ? __( 'Not everything was checked for vulnerabilities', 'hardensense-security' ) : __( 'No known vulnerabilities in the last check', 'hardensense-security' );
+	return (
+		<section className={ 'hardensense-card hardensense-row' + ( bad ? ' is-bad' : '' ) }>
+			<div className="hardensense-grow">
+				<h2>{ title }</h2>
+				<p>
+					{ serious > 0 && sprintf( /* translators: %d: number. */ _n( '%d is critical or high.', '%d are critical or high.', serious, 'hardensense-security' ), serious ) + ' ' }
+					{ sprintf( /* translators: %d: number. */ _n( '%d update is waiting.', '%d updates are waiting.', updates, 'hardensense-security' ), updates ) }
+					{ scanner.server.support === 'ended' && ' ' + sprintf( /* translators: %s: version. */ __( 'PHP %s gets no more security fixes.', 'hardensense-security' ), scanner.server.php ) }
+				</p>
+			</div>
+			<Button variant={ bad ? 'primary' : 'secondary' } onClick={ () => go( 'inventory' ) }>{ scanner.settings.source ? __( 'Open inventory', 'hardensense-security' ) : __( 'Set up the check', 'hardensense-security' ) }</Button>
+		</section>
+	);
+}
+
 function Dashboard( { state, busy, change, go } ) {
 	const gaps = state.controls.filter( ( c ) => c.counts );
 	const closed = gaps.filter( isClosed ).length;
@@ -360,6 +385,7 @@ function Dashboard( { state, busy, change, go } ) {
 					</div>
 				</div>
 			</section>
+			<Vulnerabilities scanner={ state.scanner } go={ go } />
 			<div className="hardensense-grid">
 				<section className="hardensense-card">
 					<h2>{ __( 'Do these first', 'hardensense-security' ) }</h2>
@@ -407,7 +433,7 @@ const ADVICE = {
 	admin_user: [ __( 'There is a user called “admin”', 'hardensense-security' ), __( 'Bots try this name first. Make a new administrator, log in with it, then delete “admin” and give its posts to the new user.', 'hardensense-security' ) ],
 	prefix: [ __( 'The database uses the standard “wp_” prefix', 'hardensense-security' ), __( 'This is a minor point. Changing it on a live site is risky, so we advise leaving it.', 'hardensense-security' ) ],
 	config_mode: [ __( 'Other accounts on the server may read or change wp-config.php', 'hardensense-security' ), __( 'Ask your host to set its file mode to 640 or 600.', 'hardensense-security' ) ],
-	phpinfo: [ __( 'Files that show your server’s settings', 'hardensense-security' ), __( 'Delete these files if you don’t need them.', 'hardensense-security' ) ],
+	phpinfo: [ __( 'Files that show your server’s settings', 'hardensense-security' ), __( 'Move them to quarantine under Inventory.', 'hardensense-security' ) ],
 	copies: [ __( 'Copies of your site or database in the public folder', 'hardensense-security' ), __( 'Move these files off the web server. Anyone who guesses the name can download them.', 'hardensense-security' ) ],
 };
 
@@ -636,6 +662,7 @@ const SCREENS = [
 	[ 'dashboard', __( 'Dashboard', 'hardensense-security' ), Dashboard ],
 	[ 'hardening', __( 'Hardening', 'hardensense-security' ), Hardening ],
 	[ 'headers', __( 'Headers', 'hardensense-security' ), Headers ],
+	[ 'inventory', __( 'Inventory', 'hardensense-security' ), Inventory ],
 	[ 'test', __( 'Test my site', 'hardensense-security' ), Test ],
 	[ 'backups', __( 'Backups', 'hardensense-security' ), Backups ],
 	[ 'settings', __( 'Settings', 'hardensense-security' ), Settings ],
@@ -723,12 +750,40 @@ function App() {
 		setBusy( '' );
 	};
 
-	const clearReports = async () => {
-		setBusy( __( 'Clearing the reports.', 'hardensense-security' ) );
+	const post = async ( path, data, doing, done ) => {
+		setMessage( null );
+		setBusy( doing );
+		let ok = true;
 		try {
-			setState( await api( { path: '/hardensense/v1/csp-clear', method: 'POST' } ) );
+			setState( await api( { path: '/hardensense/v1/' + path, method: 'POST', data } ) );
+			setMessage( done ? { status: 'success', text: done } : null );
 		} catch ( e ) {
 			fail( e );
+			ok = false;
+		}
+		setBusy( '' );
+		return ok;
+	};
+	const clearReports = () => post( 'csp-clear', {}, __( 'Clearing the reports.', 'hardensense-security' ) );
+	const scan = async () => {
+		setMessage( null );
+		setBusy( __( 'Looking for known vulnerabilities. This can take a few minutes. It goes on if you leave this page.', 'hardensense-security' ) );
+		let now = null;
+		try {
+			now = await api( { path: '/hardensense/v1/scan', method: 'POST' } );
+		} catch ( e ) {
+			// A proxy often gives up before a big download ends. The server goes on, so ask until it is done.
+			for ( let i = 0; i < 120 && ( ! now || now.scanner.running ); i++ ) {
+				await new Promise( ( r ) => setTimeout( r, 5000 ) );
+				now = await api( { path: '/hardensense/v1/state' } ).catch( () => null );
+			}
+			if ( ! now ) {
+				fail( e );
+			}
+		}
+		if ( now ) {
+			setState( now );
+			setMessage( now.scanner.error || now.scanner.running ? null : { status: 'success', text: __( 'Check finished.', 'hardensense-security' ) } );
 		}
 		setBusy( '' );
 	};
@@ -749,7 +804,7 @@ function App() {
 			{ message && <Notice status={ message.status } onRemove={ () => setMessage( null ) }>{ message.text }</Notice> }
 			{ state && state.off_switch && <Notice status="warning" isDismissible={ false }>{ __( 'The emergency off switch is on. Nothing is protected. Remove HARDENSENSE_DISABLE from wp-config.php to continue.', 'hardensense-security' ) }</Notice> }
 			{ state && state.paused && ! state.off_switch && <Notice status="warning" isDismissible={ false }>{ __( 'Protection is paused. Your choices are kept, but none of them is active.', 'hardensense-security' ) }</Notice> }
-			{ state ? <Screen state={ state } busy={ !! busy } change={ change } retest={ retest } clearReports={ clearReports } fail={ fail } go={ ( id ) => { window.location.hash = '#/' + id; } } /> : ! message && <Spinner /> }
+			{ state ? <Screen state={ state } busy={ !! busy } change={ change } retest={ retest } clearReports={ clearReports } post={ post } scan={ scan } when={ when } admin={ config.admin } fail={ fail } go={ ( id ) => { window.location.hash = '#/' + id; } } /> : ! message && <Spinner /> }
 		</div>
 	);
 }

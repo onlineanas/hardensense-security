@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the three integration tests on 13 set-ups, each on a fresh site, several at a time. Results go to dist/test-logs.
+# Runs the four integration tests on 13 set-ups, each on a fresh site, several at a time. Results go to dist/test-logs.
 cd "$(dirname "$0")"; export LOGS=$PWD/../../dist/test-logs; mkdir -p $LOGS; rm -f $LOGS/*
 one(){ N=$2-${1%.py}; ./site.sh $N $3 $4 $(($5+$6)) $7 >$LOGS/$N.log 2>&1 && python3 ../integration/$1 $N $(($5+$6)) $7 >>$LOGS/$N.log 2>&1; docker rm -f $N >/dev/null 2>&1; }
 export -f one
@@ -21,5 +21,5 @@ m62p82 6.2.16 wordpress:7.2-php8.2-apache 8122
 n62p74 6.2.16 $P 8123 multisite
 L
 }
-for t in "run.py 0" "hardening.py 100" "csp.py 200"; do sites | while read -r n v i p m; do [ -z "$n" ] || echo "${t% *} $n $v $i $p ${t#* }${m:+ $m}"; done; done | xargs -P ${JOBS:-7} -L 1 bash -c 'one "$@"' _
+for t in "run.py 0" "hardening.py 100" "csp.py 200" "scanner.py 300"; do sites | while read -r n v i p m; do [ -z "$n" ] || echo "${t% *} $n $v $i $p ${t#* }${m:+ $m}"; done; done | xargs -P ${JOBS:-7} -L 1 bash -c 'one "$@"' _
 grep -c ^PASS $LOGS/*.log; ! grep ^FAIL $LOGS/*.log

@@ -14,14 +14,21 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Store {
 
-	const SETTINGS = 'hardensense_settings';
-	const HISTORY  = 'hardensense_history';
-	const PENDING  = 'hardensense_pending';
-	const CONFIRM  = 'hardensense_confirm';
-	const CHECKS   = 'hardensense_checks';
-	const STORAGE  = 'hardensense_storage';
-	const REPORT   = 'hardensense_report';
-	const CSP      = 'hardensense_csp_reports';
+	const SETTINGS   = 'hardensense_settings';
+	const HISTORY    = 'hardensense_history';
+	const PENDING    = 'hardensense_pending';
+	const CONFIRM    = 'hardensense_confirm';
+	const CHECKS     = 'hardensense_checks';
+	const STORAGE    = 'hardensense_storage';
+	const REPORT     = 'hardensense_report';
+	const CSP        = 'hardensense_csp_reports';
+	const KEYS       = 'hardensense_keys';
+	const SCANNER    = 'hardensense_scanner';
+	const SCAN       = 'hardensense_scan';
+	const SCAN_RUN   = 'hardensense_scan_run';
+	const DIRECTORY  = 'hardensense_directory';
+	const FILES      = 'hardensense_files';
+	const QUARANTINE = 'hardensense_quarantine';
 
 	/**
 	 * Every option the plugin creates.
@@ -29,7 +36,7 @@ final class Store {
 	 * @return string[]
 	 */
 	public static function keys() {
-		return array( self::SETTINGS, self::HISTORY, self::PENDING, self::CONFIRM, self::CHECKS, self::STORAGE, self::REPORT, self::CSP );
+		return array( self::SETTINGS, self::HISTORY, self::PENDING, self::CONFIRM, self::CHECKS, self::STORAGE, self::REPORT, self::CSP, self::KEYS, self::SCANNER, self::SCAN, self::SCAN_RUN, self::DIRECTORY, self::FILES, self::QUARANTINE );
 	}
 
 	/**

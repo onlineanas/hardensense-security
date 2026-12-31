@@ -76,7 +76,7 @@ final class Advice {
 	 *
 	 * @return array File names.
 	 */
-	private static function risky_files() {
+	public static function risky_files() {
 		$found = array(
 			'phpinfo' => array(),
 			'copies'  => array(),

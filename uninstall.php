@@ -21,6 +21,7 @@ require_once __DIR__ . '/src/autoload.php';
 	// Server rules never stay behind, whatever the user chose about data.
 	( new Hardensense\Server\Rules( new Hardensense\Server\Detector() ) )->remove_all();
 
+	Hardensense\Inventory\Scanner::stop();
 	$settings = Hardensense\Core\Store::get( Hardensense\Core\Store::SETTINGS, array() );
 	if ( ! empty( $settings['keep_data'] ) ) {
 		return;
@@ -29,5 +30,6 @@ require_once __DIR__ . '/src/autoload.php';
 	foreach ( Hardensense\Core\Store::keys() as $key ) {
 		Hardensense\Core\Store::delete( $key );
 	}
+	delete_site_transient( Hardensense\Core\Store::SCAN );
 	Hardensense\Core\Store::delete( Hardensense\Server\Detector::OPTION );
 } )();

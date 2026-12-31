@@ -8,12 +8,17 @@
 namespace Hardensense\Rest;
 
 use Hardensense\Apply\Snapshots;
+use Hardensense\Core\Keys;
 use Hardensense\Core\Permissions;
 use Hardensense\Core\Plugin;
 use Hardensense\Core\Safe_Mode;
 use Hardensense\Core\Store;
 use Hardensense\Headers\Csp_Reports;
 use Hardensense\Headers\Sources;
+use Hardensense\Inventory\Checksums;
+use Hardensense\Inventory\Components;
+use Hardensense\Inventory\Quarantine;
+use Hardensense\Inventory\Scanner;
 use Hardensense\Modules\Csp;
 use Hardensense\Modules\Module;
 use Hardensense\Scan\Report;
@@ -86,6 +91,30 @@ final class Controller {
 			)
 		);
 		$this->route( '/export', 'GET', 'export' );
+		$text   = array(
+			'type'     => 'string',
+			'required' => true,
+		);
+		$switch = array( 'type' => 'boolean' );
+		$this->route( '/scan', 'POST', 'scan' );
+		$this->route(
+			'/scanner',
+			'POST',
+			'scanner',
+			array(
+				'source'    => array(
+					'type' => 'string',
+					'enum' => array( '', 'wordfence', 'wpscan' ),
+				),
+				'key'       => array( 'type' => 'string' ),
+				'directory' => $switch,
+				'daily'     => $switch,
+				'email'     => $switch,
+			)
+		);
+		$this->route( '/files', 'POST', 'files', array( 'component' => $text ) );
+		$this->route( '/quarantine', 'POST', 'quarantine', array( 'name' => $text ) );
+		$this->route( '/unquarantine', 'POST', 'unquarantine', array( 'id' => $text ) );
 		$this->route( '/pulse', 'GET', 'pulse', array( 'change_id' => $change_id ) );
 		$this->route(
 			'/confirm',
@@ -199,6 +228,7 @@ final class Controller {
 			'server'     => $server,
 			'report'     => Store::get( Store::REPORT ),
 			'history'    => $history,
+			'scanner'    => Scanner::state(),
 		);
 	}
 
@@ -242,6 +272,82 @@ final class Controller {
 	public function csp_clear() {
 		Store::delete( Store::CSP );
 		return $this->state();
+	}
+
+	/**
+	 * Saves how to look for vulnerabilities. A key goes in, and never comes out.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|WP_Error
+	 */
+	public function scanner( WP_REST_Request $request ) {
+		$changes = array_filter(
+			array(
+				'source'    => $request['source'],
+				'directory' => $request['directory'],
+				'daily'     => $request['daily'],
+				'email'     => $request['email'],
+			),
+			static function ( $value ) {
+				return null !== $value;
+			}
+		);
+		$source  = isset( $changes['source'] ) ? $changes['source'] : Scanner::settings()['source'];
+		if ( null !== $request['key'] && $source && ! Keys::set( $source, $request['key'] ) ) {
+			return new WP_Error( 'hardensense_bad_key', __( 'This does not look like an API key. Copy it again, without spaces. Nothing was saved.', 'hardensense-security' ), array( 'status' => 400 ) );
+		}
+		Scanner::save( $changes );
+		return $this->state();
+	}
+
+	/**
+	 * Looks for vulnerabilities now. The state says how it went.
+	 *
+	 * @return array
+	 */
+	public function scan() {
+		Scanner::run();
+		return $this->state();
+	}
+
+	/**
+	 * Checks the files of one plugin or of WordPress.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|WP_Error
+	 */
+	public function files( WP_REST_Request $request ) {
+		$all = Components::all();
+		if ( ! isset( $all[ $request['component'] ] ) || ! in_array( $all[ $request['component'] ]['type'], array( 'core', 'plugin' ), true ) ) {
+			return new WP_Error( 'hardensense_not_listed', __( 'This plugin is not installed any more.', 'hardensense-security' ), array( 'status' => 404 ) );
+		}
+		if ( ! Scanner::settings()['directory'] ) {
+			return new WP_Error( 'hardensense_not_allowed', __( 'Allow questions to WordPress.org first.', 'hardensense-security' ), array( 'status' => 409 ) );
+		}
+		Checksums::check( $all[ $request['component'] ] );
+		return $this->state();
+	}
+
+	/**
+	 * Moves a file out of the public folder.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|WP_Error
+	 */
+	public function quarantine( WP_REST_Request $request ) {
+		$done = Quarantine::add( $request['name'] );
+		return is_wp_error( $done ) ? $done : $this->state();
+	}
+
+	/**
+	 * Puts a file back.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|WP_Error
+	 */
+	public function unquarantine( WP_REST_Request $request ) {
+		$done = Quarantine::restore( $request['id'] );
+		return is_wp_error( $done ) ? $done : $this->state();
 	}
 
 	/**

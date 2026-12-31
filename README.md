@@ -2,7 +2,7 @@
 
 Hardensense is a free WordPress plugin that finds common security gaps on your site and closes them one switch at a time. Every change is tested on your live site and undone by itself if a page breaks.
 
-**Status: early development (0.3.0). Please do not use it on a live site yet.** It is not on WordPress.org yet.
+**Status: early development (0.4.0). Please do not use it on a live site yet.** It is not on WordPress.org yet.
 
 WordPress 6.2 to 7.2 · PHP 7.4 to 8.6 · Apache and Nginx · Multisite · GPL-2.0-or-later
 
@@ -59,6 +59,28 @@ All of these work today. [Every control in detail](docs/FEATURES.md) lists the o
 | Policy for your website | Code and content that load from places you did not allow | Nothing while it only watches. When it blocks: services that are not on your list. | Advanced |
 | Policy for the admin and login page | The same for the admin | Plugin screens that load things from other sites | Advanced |
 
+### Vulnerability check
+
+Open **Inventory** to see everything that is installed, with versions and waiting updates. Add your own free API key to compare it with a list of known vulnerabilities.
+
+- **Two sources:** [Wordfence Intelligence](https://www.wordfence.com/threat-intel/) (recommended: your site downloads the whole list, so Wordfence never learns what you have installed) or [WPScan](https://wpscan.com/) (25 questions a day, only for non-commercial use on the free plan).
+- **A suggested fix for each finding:** update, get it from the maker, replace it, or delete it because you don't use it.
+- **Honest about gaps.** A check that fails, stops half way or is older than three days never counts as “no known issue”. Those items show as “Not checked”.
+- **PHP too:** shows the date when your PHP version stops getting security fixes.
+- **Closed and forgotten plugins:** finds plugins that WordPress.org closed, or that got no update for two years.
+- **File check:** compares WordPress and plugins from WordPress.org with the official checksums, and lists changed, missing and added files. It changes nothing.
+- **Quarantine:** moves phpinfo files to a private folder, and back.
+- **Alerts:** a daily check, an email about new findings and a notice on the Plugins page. The email and the daily check are your choice.
+- **Works on small servers.** The list is more than 100 MB, but it is read in small pieces. The test with 125 MB stayed under 20 MB of memory.
+
+Your key is saved encrypted and never shown, exported or logged. You can also keep it out of the database:
+
+```php
+define( 'HARDENSENSE_WORDFENCE_KEY', 'your key' ); // or HARDENSENSE_WPSCAN_TOKEN
+```
+
+Themes can't be compared with checksums, because WordPress.org has none for them.
+
 ### Content Security Policy builder
 
 A Content Security Policy is a list of places your pages may load from. If an attacker adds code that loads from somewhere else, the browser refuses it.
@@ -91,6 +113,10 @@ Good to know: most sites have to allow scripts inside the page, and that leaves 
 | ![Headers screen](docs/images/headers.png) | ![Backups screen](docs/images/backups.png) |
 | **Content Security Policy, watching** | |
 | ![Policy with reports](docs/images/csp.png) | |
+| **Inventory with severity counts** | **A finding with its fix** |
+| ![Inventory screen](docs/images/inventory.png) | ![Finding](docs/images/finding.png) |
+
+The plugins and vulnerabilities in these pictures are invented.
 
 ## Install
 
@@ -141,6 +167,7 @@ HSTS is the one exception to a quick undo, because browsers remember it. Choose 
 wp hardensense status                 list the controls
 wp hardensense enable <name>...       turn on, with the same tests and rollback
 wp hardensense disable <name>...      turn off
+wp hardensense scan [--cached]        look for known vulnerabilities, or show the last result
 wp hardensense snapshots              list snapshots
 wp hardensense restore <snapshot>     go back
 wp hardensense off | resume           emergency off, and back on
@@ -160,20 +187,31 @@ wp hardensense off | resume           emergency off, and back on
 
 | Test | Result |
 | --- | --- |
-| 11 single sites, WordPress 6.2 to 7.2 with PHP 7.4 to 8.6, three test sets on each | All passed |
+| 11 single sites, WordPress 6.2 to 7.2 with PHP 7.4 to 8.6, four test sets on each | All passed |
 | 2 networks (multisite), WordPress 6.2 and 7.2 | All passed |
 | HTTPS site, with redirect, HSTS and TLS check | 95 of 95 |
 | Content Security Policy blocking, with Contact Form 7, WooCommerce and Elementor in a browser | Form, cart, checkout and editor worked |
+| Vulnerability check with a 125 MB list and 16 kinds of bad answers, from a stand-in server | 108 of 108 on each set-up. Not yet tried with a real key. |
 | Nginx, with the copied lines | 16 of 16 |
 | Beside 11 older plugin versions, such as WooCommerce 7.5, Jetpack 11.9 and Wordfence 7.9 | All passed |
 | Database stopped in the middle of a change | 13 of 13, nothing lost |
-| Admin screens in Chromium, on WordPress 6.2 and 7.2 | 30 of 30 on each |
+| Admin screens in Chromium, on WordPress 6.2 and 7.2 | 30 of 30, and 14 of 14 for Inventory, on each |
 
 [The full test report](docs/TESTING.md) lists every set-up and **what is not tested yet**.
 
 ## Privacy
 
-No tracking, no adverts, no locked features and no requests to other services. Tests only open your own site. When you turn a Content Security Policy on, your visitors’ browsers report blocked content to your own site. Hardensense keeps only the kind of content, the address of the other site and the time, for at most 100 entries. It keeps no visitor, page or IP address.
+No tracking, no adverts and no locked features. Tests only open your own site, and no other service is asked until you set up the vulnerability check:
+
+| Service | When | What it gets |
+| --- | --- | --- |
+| Wordfence | You choose it, then on “Check now” or once a day | Your API key. Not what you have installed. |
+| WPScan | You choose it, then on “Check now” or once a day | Your API token, names of plugins and themes, WordPress version |
+| WordPress.org | You tick it, then with each check and file check | Names and versions of plugins, WordPress version and language |
+
+Like with every request, they also see your server's IP address and the Hardensense version.
+
+ When you turn a Content Security Policy on, your visitors’ browsers report blocked content to your own site. Hardensense keeps only the kind of content, the address of the other site and the time, for at most 100 entries. It keeps no visitor, page or IP address.
 
 ## Limits
 
@@ -181,10 +219,8 @@ Hardening makes attacks harder. It does not remove malware, and it does not repl
 
 ## Planned, not in the plugin yet
 
-- Vulnerability check for WordPress, PHP, plugins and themes with a suggested fix, using your own free API key
-- File check against the official WordPress.org checksums, and quarantine for phpinfo files
 - Login limits, two-factor login, password rules, application password control and an optional login address
-- Activity log and email alerts
+- Activity log
 - A video, translations and the WordPress.org release
 
 ## Contribute
@@ -198,6 +234,7 @@ Bug reports, tests on other hosts, translations and code are welcome. Start with
 | `src/Server` | Server detection and rule files |
 | `src/Headers` | Content Security Policy sources and reports |
 | `src/Scan` | Test my site |
+| `src/Inventory` | Installed parts, vulnerability sources, file check and quarantine |
 | `app/src` | Admin screens (React) |
 | `tests` | Unit, integration and browser tests, and the Docker lab |
 

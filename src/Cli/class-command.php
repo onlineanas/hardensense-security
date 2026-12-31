@@ -9,6 +9,7 @@ namespace Hardensense\Cli;
 
 use Hardensense\Core\Plugin;
 use Hardensense\Core\Safe_Mode;
+use Hardensense\Inventory\Scanner;
 use WP_CLI;
 
 defined( 'ABSPATH' ) || exit;
@@ -106,6 +107,43 @@ final class Command {
 	 */
 	public function disable( $args ) {
 		$this->switch_controls( $args, false );
+	}
+
+	/**
+	 * Looks for known vulnerabilities with the source chosen in the admin.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--cached]
+	 * : Shows the last result and asks nobody.
+	 *
+	 * [--format=<format>]
+	 * : table, json or csv.
+	 *
+	 * @param array $args  Arguments.
+	 * @param array $assoc Options.
+	 */
+	public function scan( $args, $assoc ) {
+		$error = isset( $assoc['cached'] ) ? '' : Scanner::run();
+		$rows  = array();
+		foreach ( Scanner::overview() as $item ) {
+			$rows[] = array(
+				'component' => $item['key'],
+				'version'   => $item['version'],
+				'status'    => $item['status'],
+				'severity'  => $item['worst'],
+				'found'     => count( $item['found'] ),
+				'advice'    => $item['advice'],
+				'update'    => $item['update_to'],
+			);
+		}
+		WP_CLI\Utils\format_items( isset( $assoc['format'] ) ? $assoc['format'] : 'table', $rows, array( 'component', 'version', 'status', 'severity', 'found', 'advice', 'update' ) );
+		if ( $error ) {
+			WP_CLI::error( 'The scan did not finish: ' . $error . '. What is listed as unchecked was not checked.' );
+		}
+		if ( ! Scanner::settings()['source'] ) {
+			WP_CLI::warning( 'No vulnerability source is set up. Choose one in the admin, under Inventory.' );
+		}
 	}
 
 	/**

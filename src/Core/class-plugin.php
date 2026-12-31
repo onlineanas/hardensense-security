@@ -8,12 +8,14 @@
 namespace Hardensense\Core;
 
 use Hardensense\Admin\Screen;
+use Hardensense\Admin\Site_Health;
 use Hardensense\Apply\History;
 use Hardensense\Apply\Health;
 use Hardensense\Apply\Runner;
 use Hardensense\Apply\Snapshots;
 use Hardensense\Apply\Storage;
 use Hardensense\Cli\Command;
+use Hardensense\Inventory\Scanner;
 use Hardensense\Modules;
 use Hardensense\Modules\Module;
 use Hardensense\Rest\Controller;
@@ -123,6 +125,8 @@ final class Plugin {
 			add_action( 'init', array( $this->runner, 'recover_abandoned' ), 1 );
 		}
 
+		Scanner::register();
+		add_filter( 'site_status_tests', array( new Site_Health( $this ), 'add' ) );
 		add_action( 'rest_api_init', array( new Controller( $this ), 'register_routes' ) );
 		if ( is_admin() ) {
 			( new Screen( $this ) )->register();
@@ -175,12 +179,14 @@ final class Plugin {
 		if ( false === Store::get( Store::SETTINGS, false ) ) {
 			self::instance()->settings->save( array() );
 		}
+		Scanner::start();
 	}
 
 	/**
 	 * Runs on deactivation. Settings stay, paused, so that reactivating never writes server rules by itself.
 	 */
 	public static function deactivate() {
+		Scanner::stop();
 		$plugin  = self::instance();
 		$current = $plugin->settings->get();
 		if ( array_filter( $current['modules'] ) ) {

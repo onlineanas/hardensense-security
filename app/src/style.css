@@ -76,3 +76,26 @@
 .hardensense-reports h4 { margin: 0; font-size: 14px; }
 .hardensense-reports .components-button { margin-top: 0; }
 @media (max-width: 600px) { .hardensense-hero { padding: 20px 24px; } .hardensense-card { padding: 16px 20px; } .hardensense nav a { padding: 12px; } .hardensense-card .is-link { min-height: 44px; } }
+.hardensense-chip.is-critical { background: #86200f; color: #fff; }
+.hardensense-chip.is-high { background: #fae3de; color: #86200f; }
+.hardensense-chip.is-medium { background: #fcefd0; color: #634200; }
+.hardensense-chip.is-low, .hardensense-chip.is-unrated { background: #e8e8ea; color: #3c434a; }
+.hardensense-card.is-bad { border-inline-start: 4px solid #b32d1a; }
+.hardensense-levels { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); margin-top: 16px; }
+.hardensense-levels button { display: grid; gap: 2px; padding: 12px; font: inherit; font-size: 13px; text-align: start; color: #1d2327; background: #f6f7f7; border: 1px solid #949494; border-radius: 8px; cursor: pointer; }
+.hardensense-levels strong { font-size: 24px; line-height: 1.2; }
+.hardensense-levels .is-critical strong, .hardensense-levels .is-high strong { color: #86200f; }
+.hardensense-levels .is-none { border-color: #dcdcde; cursor: default; }
+.hardensense-levels .is-none strong { color: #50575e; }
+.hardensense-levels button[aria-pressed="true"] { border-color: #2145e6; box-shadow: 0 0 0 1px #2145e6; }
+.hardensense-levels button:focus-visible { outline: 2px solid #2145e6; outline-offset: 2px; }
+.hardensense-setup { display: grid; gap: 16px; max-width: 620px; margin-top: 16px; }
+.hardensense-card .components-notice { margin: 16px 0 0; }
+.hardensense h3 small { font-size: 13px; font-weight: 400; color: #50575e; }
+.hardensense-advice { margin-top: 12px; padding: 10px 14px; background: #f6f7f7; border-radius: 6px; }
+.hardensense .hardensense-advice p { margin: 0; color: #1d2327; }
+.hardensense-advice .components-button { margin: 0; }
+.hardensense-files { margin-top: 16px; }
+.hardensense-files h4 { margin: 0; font-size: 14px; }
+.hardensense .hardensense-small { font-size: 12px; }
+.hardensense-results .components-button { margin: 0; }
