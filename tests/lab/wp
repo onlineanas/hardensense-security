@@ -1,0 +1,3 @@
+#!/bin/bash
+# Runs WP-CLI in a lab site: wp NAME ARGS
+N=$1; shift; docker exec -u www-data -w /var/www/html $N php /usr/local/bin/wp "$@"

@@ -1,0 +1,11 @@
+{
+  "name": "hardensense-security",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-2.0-or-later",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test \"tests/unit/*.mjs\""
+  },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

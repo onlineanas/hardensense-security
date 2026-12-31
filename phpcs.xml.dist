@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<ruleset name="Hardensense">
+	<description>WordPress coding standards and PHP 7.4+ compatibility.</description>
+	<file>.</file>
+	<exclude-pattern>/(node_modules|vendor|dist|build|tests|tools)/</exclude-pattern>
+	<arg name="extensions" value="php"/>
+	<arg value="sp"/>
+	<config name="minimum_wp_version" value="6.2"/>
+	<config name="testVersion" value="7.4-"/>
+	<rule ref="WordPress"/>
+	<rule ref="PHPCompatibilityWP"/>
+	<rule ref="WordPress.WP.I18n">
+		<properties><property name="text_domain" type="array"><element value="hardensense-security"/></property></properties>
+	</rule>
+</ruleset>

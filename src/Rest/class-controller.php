@@ -1,0 +1,296 @@
+<?php
+/**
+ * Admin REST routes.
+ *
+ * @package Hardensense
+ */
+
+namespace Hardensense\Rest;
+
+use Hardensense\Apply\Snapshots;
+use Hardensense\Core\Permissions;
+use Hardensense\Core\Plugin;
+use Hardensense\Core\Safe_Mode;
+use Hardensense\Core\Store;
+use Hardensense\Modules\Module;
+use Hardensense\Server\Detector;
+use WP_Error;
+use WP_REST_Request;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Routes for the admin screen. Core checks the nonce of cookie logins, and every route checks the capability.
+ */
+final class Controller {
+
+	const NS = 'hardensense/v1';
+
+	/**
+	 * Plugin.
+	 *
+	 * @var Plugin
+	 */
+	private $plugin;
+
+	/**
+	 * Sets up the routes.
+	 *
+	 * @param Plugin $plugin Plugin.
+	 */
+	public function __construct( Plugin $plugin ) {
+		$this->plugin = $plugin;
+	}
+
+	/**
+	 * Registers the routes.
+	 */
+	public function register_routes() {
+		$change_id = array(
+			'type'     => 'string',
+			'required' => true,
+			'pattern'  => '^[a-z0-9]{16,40}$',
+		);
+		$snapshot  = array(
+			'type'              => 'string',
+			'required'          => true,
+			'validate_callback' => static function ( $value ) {
+				return Snapshots::is_id( $value );
+			},
+		);
+		$object    = array(
+			'type'     => 'object',
+			'required' => true,
+		);
+
+		$this->route( '/state', 'GET', 'state' );
+		$this->route( '/verify', 'POST', 'verify' );
+		$this->route( '/export', 'GET', 'export' );
+		$this->route( '/pulse', 'GET', 'pulse', array( 'change_id' => $change_id ) );
+		$this->route(
+			'/confirm',
+			'POST',
+			'confirm',
+			array(
+				'change_id' => $change_id,
+				'ok'        => array(
+					'type'     => 'boolean',
+					'required' => true,
+				),
+			)
+		);
+		$this->route(
+			'/apply',
+			'POST',
+			'apply',
+			array(
+				'change_id' => $change_id,
+				'changes'   => $object,
+			)
+		);
+		$this->route(
+			'/import',
+			'POST',
+			'import',
+			array(
+				'change_id' => $change_id,
+				'data'      => $object,
+			)
+		);
+		$this->route(
+			'/restore',
+			'POST',
+			'restore',
+			array(
+				'change_id' => $change_id,
+				'snapshot'  => $snapshot,
+			)
+		);
+	}
+
+	/**
+	 * Registers one route.
+	 *
+	 * @param string $path     Path.
+	 * @param string $verb     HTTP method.
+	 * @param string $callback Method of this class.
+	 * @param array  $args     Arguments.
+	 */
+	private function route( $path, $verb, $callback, array $args = array() ) {
+		register_rest_route(
+			self::NS,
+			$path,
+			array(
+				'methods'             => $verb,
+				'callback'            => array( $this, $callback ),
+				'permission_callback' => array( Permissions::class, 'can_manage' ),
+				'args'                => $args,
+			)
+		);
+	}
+
+	/**
+	 * Everything the admin screen shows.
+	 *
+	 * @return array
+	 */
+	public function state() {
+		$settings  = $this->plugin->settings->get();
+		$server    = $this->plugin->rules->server();
+		$checks    = Store::get( Store::CHECKS, array() );
+		$snapshots = array_flip( $this->plugin->snapshots->ids() );
+		$active    = Safe_Mode::is_on() ? array() : $this->plugin->settings->active_modules( $settings );
+		$controls  = array();
+		foreach ( $this->plugin->registry->all() as $id => $module ) {
+			$snippets = $module->server_rules( $server );
+			$manual   = $snippets && ! Detector::reads_htaccess( $server );
+			$status   = 'open';
+			if ( isset( $active[ $id ] ) ) {
+				$state  = isset( $checks[ $id ]['state'] ) ? $checks[ $id ]['state'] : Module::UNKNOWN;
+				$status = Module::VERIFIED === $state ? 'closed' : ( Module::INEFFECTIVE === $state ? 'ineffective' : 'untested' );
+			}
+			$controls[] = array(
+				'id'      => $id,
+				'risk'    => $module->risk(),
+				'weight'  => $module->weight(),
+				'text'    => $module->texts(),
+				'on'      => $settings['modules'][ $id ],
+				'status'  => $status,
+				'snippet' => $manual ? implode( "\n", array_merge( ...array_values( $snippets ) ) ) : '',
+			);
+		}
+		$history = array();
+		foreach ( $this->plugin->history->all() as $entry ) {
+			$user                 = empty( $entry['user'] ) ? false : get_userdata( $entry['user'] );
+			$entry['user']        = $user ? $user->display_name : '';
+			$entry['can_restore'] = isset( $entry['snapshot'], $snapshots[ $entry['snapshot'] ] );
+			$history[]            = $entry;
+		}
+		return array(
+			'controls'   => $controls,
+			'paused'     => $settings['paused'],
+			'keep_data'  => $settings['keep_data'],
+			'off_switch' => Safe_Mode::is_on(),
+			'server'     => $server,
+			'history'    => $history,
+		);
+	}
+
+	/**
+	 * Applies changes from the screen.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|WP_Error
+	 */
+	public function apply( WP_REST_Request $request ) {
+		return $this->run( $this->plugin->settings->merge( $request['changes'] ), $request['change_id'] );
+	}
+
+	/**
+	 * Goes back to the settings of a snapshot. Only our own rules change, so later edits by other plugins stay.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|WP_Error
+	 */
+	public function restore( WP_REST_Request $request ) {
+		$snapshot = $this->plugin->snapshots->read( $request['snapshot'] );
+		return is_wp_error( $snapshot ) ? $snapshot : $this->run( $snapshot['settings'], $request['change_id'] );
+	}
+
+	/**
+	 * Applies an exported file.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|WP_Error
+	 */
+	public function import( WP_REST_Request $request ) {
+		$data = $request['data'];
+		if ( ! isset( $data['plugin'], $data['settings']['modules'] ) || 'hardensense-security' !== $data['plugin'] || ! is_array( $data['settings']['modules'] ) ) {
+			return new WP_Error( 'hardensense_bad_import', __( 'This is not a Hardensense settings file. Nothing was changed.', 'hardensense-security' ), array( 'status' => 400 ) );
+		}
+		return $this->run( $this->plugin->settings->merge( $data['settings'] ), $request['change_id'] );
+	}
+
+	/**
+	 * Runs a change and returns the new state with it.
+	 *
+	 * @param array  $settings  New settings.
+	 * @param string $change_id Change id.
+	 * @return array|WP_Error
+	 */
+	private function run( array $settings, $change_id ) {
+		if ( Safe_Mode::is_on() ) {
+			return new WP_Error( 'hardensense_off_switch', __( 'The emergency off switch is on. Remove HARDENSENSE_DISABLE from wp-config.php first.', 'hardensense-security' ), array( 'status' => 409 ) );
+		}
+		$result = $this->plugin->runner->apply( $settings, $change_id );
+		if ( is_wp_error( $result ) ) {
+			if ( ! $result->get_error_data() ) {
+				$result->add_data( array( 'status' => 500 ) );
+			}
+			return $result;
+		}
+		return array(
+			'change' => $result,
+			'state'  => $this->state(),
+		);
+	}
+
+	/**
+	 * Tests the controls again.
+	 *
+	 * @return array
+	 */
+	public function verify() {
+		if ( ! Safe_Mode::is_on() ) {
+			$this->plugin->runner->verify();
+		}
+		return $this->state();
+	}
+
+	/**
+	 * Tells the browser whether it is time to test the site.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array
+	 */
+	public function pulse( WP_REST_Request $request ) {
+		$pending = Store::fresh( Store::PENDING );
+		$ours    = is_array( $pending ) && (string) $pending['id'] === $request['change_id'];
+		return array( 'phase' => $ours ? $pending['phase'] : 'none' );
+	}
+
+	/**
+	 * Receives the browser's answer.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|WP_Error
+	 */
+	public function confirm( WP_REST_Request $request ) {
+		if ( 'verifying' !== $this->pulse( $request )['phase'] ) {
+			return new WP_Error( 'hardensense_no_change', __( 'No change is waiting for this answer.', 'hardensense-security' ), array( 'status' => 409 ) );
+		}
+		Store::set(
+			Store::CONFIRM,
+			array(
+				'id' => $request['change_id'],
+				'ok' => $request['ok'],
+			)
+		);
+		return array( 'received' => true );
+	}
+
+	/**
+	 * Settings for another site. They hold no secrets.
+	 *
+	 * @return array
+	 */
+	public function export() {
+		$settings = $this->plugin->settings->get();
+		unset( $settings['paused'] );
+		return array(
+			'plugin'   => 'hardensense-security',
+			'version'  => HARDENSENSE_VERSION,
+			'settings' => $settings,
+		);
+	}
+}
