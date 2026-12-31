@@ -64,17 +64,48 @@ final class Settings {
 			'paused'    => ! empty( $raw['paused'] ),
 			'keep_data' => ! empty( $raw['keep_data'] ),
 			'modules'   => array(),
+			'options'   => array(),
 		);
+		$options = isset( $raw['options'] ) && is_array( $raw['options'] ) ? $raw['options'] : array();
 		foreach ( $this->registry->all() as $id => $module ) {
 			$clean['modules'][ $id ] = isset( $modules[ $id ] ) && true === filter_var( $modules[ $id ], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE );
+			foreach ( $module->options() as $key => $option ) {
+				$value                           = isset( $options[ $id ][ $key ] ) ? $options[ $id ][ $key ] : null;
+				$clean['options'][ $id ][ $key ] = self::clean_option( $option, $value );
+			}
 		}
 		return $clean;
 	}
 
 	/**
+	 * Returns a valid value for one option.
+	 *
+	 * @param array $option Option from Module::options().
+	 * @param mixed $value  Untrusted value.
+	 * @return string|string[]
+	 */
+	private static function clean_option( array $option, $value ) {
+		switch ( $option['type'] ) {
+			case 'select':
+				return is_scalar( $value ) && isset( $option['choices'][ (string) $value ] ) ? (string) $value : $option['default'];
+			case 'multi':
+				return is_array( $value ) ? array_values( array_intersect( array_map( 'strval', array_keys( $option['choices'] ) ), array_filter( $value, 'is_string' ) ) ) : $option['default'];
+			case 'list':
+				if ( ! is_array( $value ) ) {
+					return $option['default'];
+				}
+				$lines = array_map( 'trim', array_filter( $value, 'is_string' ) );
+				return array_slice( array_values( array_unique( preg_grep( '#^/[A-Za-z0-9_.*/-]{1,100}$#', $lines ) ) ), 0, 50 );
+			default:
+				$text = is_string( $value ) ? sanitize_text_field( $value ) : '';
+				return '' === $text ? $option['default'] : ( function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 200 ) : substr( $text, 0, 200 ) );
+		}
+	}
+
+	/**
 	 * Merges a partial change into the current settings.
 	 *
-	 * @param array $changes Any of paused, keep_data and modules.
+	 * @param array $changes Any of paused, keep_data, modules and options.
 	 * @return array
 	 */
 	public function merge( array $changes ) {
@@ -86,6 +117,13 @@ final class Settings {
 		}
 		if ( isset( $changes['modules'] ) && is_array( $changes['modules'] ) ) {
 			$next['modules'] = array_merge( $next['modules'], array_intersect_key( $changes['modules'], $next['modules'] ) );
+		}
+		if ( isset( $changes['options'] ) && is_array( $changes['options'] ) ) {
+			foreach ( $changes['options'] as $id => $values ) {
+				if ( isset( $next['options'][ $id ] ) && is_array( $values ) ) {
+					$next['options'][ $id ] = array_merge( $next['options'][ $id ], $values );
+				}
+			}
 		}
 		return $this->sanitize( $next );
 	}
@@ -100,11 +138,26 @@ final class Settings {
 		if ( ! empty( $settings['paused'] ) ) {
 			return array();
 		}
-		return array_filter(
-			$this->registry->all(),
-			static function ( $module ) use ( $settings ) {
-				return ! empty( $settings['modules'][ $module->id() ] );
+		$active = array();
+		foreach ( $this->configured( $settings ) as $id => $module ) {
+			if ( ! empty( $settings['modules'][ $id ] ) ) {
+				$active[ $id ] = $module;
 			}
-		);
+		}
+		return $active;
+	}
+
+	/**
+	 * All controls with the options of the given settings.
+	 *
+	 * @param array $settings Settings.
+	 * @return \Hardensense\Modules\Module[]
+	 */
+	public function configured( array $settings ) {
+		$modules = array();
+		foreach ( $this->registry->all() as $id => $module ) {
+			$modules[ $id ] = $module->with( isset( $settings['options'][ $id ] ) ? $settings['options'][ $id ] : array() );
+		}
+		return $modules;
 	}
 }

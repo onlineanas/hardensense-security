@@ -11,6 +11,7 @@ add_action( 'plugins_loaded', function () {
 		return;
 	}
 	abstract class Fault extends Hardensense\Modules\Module {
+		public function group() { return 'server'; }
 		public function weight() { return 1; }
 		public function risk() { return self::ADVANCED; }
 		public function texts() { return array( 'title' => $this->id(), 'description' => '', 'does' => '', 'breaks' => '', 'undo' => '' ); }
@@ -32,7 +33,8 @@ add_action( 'plugins_loaded', function () {
 	foreach ( array( new Fault_Syntax(), new Fault_Sneaky(), new Fault_Php() ) as $fault ) {
 		$plugin->registry->add( $fault );
 	}
-	if ( isset( $plugin->settings->active_modules( $plugin->settings->get() )['fault_php'] ) && ! ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+	$raw = (array) Hardensense\Core\Store::get( Hardensense\Core\Store::SETTINGS, array() );
+	if ( ! empty( $raw['modules']['fault_php'] ) && empty( $raw['paused'] ) && ! ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 		hardensense_undefined_function_for_test();
 	}
 } );

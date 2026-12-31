@@ -56,9 +56,8 @@ final class Screen {
 	 * Adds the menu entry with the number of open gaps.
 	 */
 	public function menu() {
-		$settings = $this->plugin->settings->get();
-		$gaps     = count( $this->plugin->registry->all() ) - ( Safe_Mode::is_on() ? 0 : count( $this->plugin->settings->active_modules( $settings ) ) );
-		$title    = esc_html__( 'Hardensense', 'hardensense-security' );
+		$gaps  = $this->plugin->open_gaps();
+		$title = esc_html__( 'Hardensense', 'hardensense-security' );
 		if ( $gaps ) {
 			/* translators: %d: number of open security gaps. */
 			$label  = sprintf( _n( '%d open gap', '%d open gaps', $gaps, 'hardensense-security' ), $gaps );

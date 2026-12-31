@@ -13,7 +13,7 @@ use Hardensense\Core\Plugin;
 use Hardensense\Core\Safe_Mode;
 use Hardensense\Core\Store;
 use Hardensense\Modules\Module;
-use Hardensense\Server\Detector;
+use Hardensense\Scan\Report;
 use WP_Error;
 use WP_REST_Request;
 
@@ -141,22 +141,25 @@ final class Controller {
 		$snapshots = array_flip( $this->plugin->snapshots->ids() );
 		$active    = Safe_Mode::is_on() ? array() : $this->plugin->settings->active_modules( $settings );
 		$controls  = array();
-		foreach ( $this->plugin->registry->all() as $id => $module ) {
-			$snippets = $module->server_rules( $server );
-			$manual   = $snippets && ! Detector::reads_htaccess( $server );
-			$status   = 'open';
+		foreach ( $this->plugin->settings->configured( $settings ) as $id => $module ) {
+			$known  = isset( $checks[ $id ]['state'] ) ? $checks[ $id ]['state'] : '';
+			$status = Module::VERIFIED === $known ? 'elsewhere' : ( Module::INEFFECTIVE === $known ? 'open' : 'unchecked' );
 			if ( isset( $active[ $id ] ) ) {
-				$state  = isset( $checks[ $id ]['state'] ) ? $checks[ $id ]['state'] : Module::UNKNOWN;
-				$status = Module::VERIFIED === $state ? 'closed' : ( Module::INEFFECTIVE === $state ? 'ineffective' : 'untested' );
+				$status = Module::VERIFIED === $known ? 'closed' : ( Module::INEFFECTIVE === $known ? 'ineffective' : 'untested' );
 			}
 			$controls[] = array(
-				'id'      => $id,
-				'risk'    => $module->risk(),
-				'weight'  => $module->weight(),
-				'text'    => $module->texts(),
-				'on'      => $settings['modules'][ $id ],
-				'status'  => $status,
-				'snippet' => $manual ? implode( "\n", array_merge( ...array_values( $snippets ) ) ) : '',
+				'id'          => $id,
+				'group'       => $module->group(),
+				'risk'        => $module->risk(),
+				'weight'      => $module->weight(),
+				'counts'      => $module->counts(),
+				'unavailable' => $module->unavailable(),
+				'text'        => $module->texts(),
+				'on'          => $settings['modules'][ $id ],
+				'status'      => $status,
+				'options'     => self::listed( $module->options() ),
+				'values'      => isset( $settings['options'][ $id ] ) ? $settings['options'][ $id ] : new \stdClass(),
+				'snippet'     => $module->snippet( $server ),
 			);
 		}
 		$history = array();
@@ -172,8 +175,36 @@ final class Controller {
 			'keep_data'  => $settings['keep_data'],
 			'off_switch' => Safe_Mode::is_on(),
 			'server'     => $server,
+			'report'     => Store::get( Store::REPORT ),
 			'history'    => $history,
 		);
+	}
+
+	/**
+	 * Turns choices into lists. JavaScript would sort keys that look like numbers.
+	 *
+	 * @param array $options Options from Module::options().
+	 * @return array
+	 */
+	private static function listed( array $options ) {
+		$list = array();
+		foreach ( $options as $key => $option ) {
+			$choices = array();
+			foreach ( isset( $option['choices'] ) ? $option['choices'] : array() as $value => $label ) {
+				$choices[] = array(
+					'value' => (string) $value,
+					'label' => $label,
+				);
+			}
+			$list[] = array_merge(
+				$option,
+				array(
+					'key'     => $key,
+					'choices' => $choices,
+				)
+			);
+		}
+		return $list;
 	}
 
 	/**
@@ -236,13 +267,13 @@ final class Controller {
 	}
 
 	/**
-	 * Tests the controls again.
+	 * Tests the whole site.
 	 *
 	 * @return array
 	 */
 	public function verify() {
 		if ( ! Safe_Mode::is_on() ) {
-			$this->plugin->runner->verify();
+			Report::run( $this->plugin );
 		}
 		return $this->state();
 	}

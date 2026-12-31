@@ -194,12 +194,21 @@ final class Runner {
 			$reason = $this->wait_for_browser( $change_id );
 		}
 
-		$details = array(
+		$details            = array(
 			'snapshot' => $snapshot,
 			'on'       => array_keys( array_diff_assoc( array_filter( $next['modules'] ), array_filter( $current['modules'] ) ) ),
 			'off'      => array_keys( array_diff_assoc( array_filter( $current['modules'] ), array_filter( $next['modules'] ) ) ),
 			'broken'   => $broken,
 			'reason'   => $reason,
+		);
+		$details['options'] = array_keys(
+			array_filter(
+				$next['options'],
+				static function ( $values, $id ) use ( $current ) {
+					return ! isset( $current['options'][ $id ] ) || $values !== $current['options'][ $id ];
+				},
+				ARRAY_FILTER_USE_BOTH
+			)
 		);
 		if ( $next['paused'] !== $current['paused'] ) {
 			$details['paused'] = $next['paused'];
@@ -214,7 +223,7 @@ final class Runner {
 		Store::delete( Store::PENDING );
 		Store::delete( Store::CONFIRM );
 		$this->history->add( 'applied', $details );
-		$details['ineffective'] = array_keys( wp_list_filter( $this->verify( $current ), array( 'state' => Module::INEFFECTIVE ) ) );
+		$details['ineffective'] = array_keys( array_intersect_key( wp_list_filter( $this->verify( $current ), array( 'state' => Module::INEFFECTIVE ) ), $this->settings->active_modules( $next ) ) );
 		return array_merge( array( 'result' => 'applied' ), $details );
 	}
 
@@ -364,21 +373,30 @@ final class Runner {
 	}
 
 	/**
-	 * Tests the effect of each control that is on.
+	 * Tests the controls on the live site.
 	 *
-	 * @param array|null $previous Settings that this request started with, or null for the current ones.
+	 * @param array|null $previous Settings this request started with, to test only what is on after a change. Null tests every control, also those that are off.
 	 * @return array Result by control.
 	 */
 	public function verify( $previous = null ) {
-		$now     = $this->settings->active_modules( $this->settings->get() );
-		$loaded  = null === $previous ? $now : $this->settings->active_modules( $previous );
-		$results = array();
-		foreach ( $now as $id => $module ) {
-			if ( ! isset( $loaded[ $id ] ) ) {
+		Health::forget();
+		$settings = $this->settings->get();
+		$now      = $this->settings->active_modules( $settings );
+		$loaded   = null === $previous ? $now : $this->settings->active_modules( $previous );
+		$results  = null === $previous ? array() : (array) Store::get( Store::CHECKS, array() );
+		foreach ( array_diff_key( $loaded, $now ) as $id => $module ) {
+			// We closed this gap ourselves, so it is open again.
+			$results[ $id ] = array(
+				'state' => Module::INEFFECTIVE,
+				'time'  => time(),
+			);
+		}
+		foreach ( null === $previous ? $this->settings->configured( $settings ) : $now as $id => $module ) {
+			if ( isset( $now[ $id ] ) && ! isset( $loaded[ $id ] ) ) {
 				$module->register();
 			}
 			$results[ $id ] = array(
-				'state' => $module->verify( $this->rules ),
+				'state' => $module->unavailable() ? Module::UNKNOWN : $module->verify( $this->rules ),
 				'time'  => time(),
 			);
 		}

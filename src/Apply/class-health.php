@@ -15,6 +15,13 @@ defined( 'ABSPATH' ) || exit;
 class Health {
 
 	/**
+	 * Answers of page() in this test run.
+	 *
+	 * @var array
+	 */
+	private static $pages = array();
+
+	/**
 	 * Pages to test. Only addresses of this site, never user input.
 	 *
 	 * @return string[]
@@ -54,12 +61,12 @@ class Health {
 				continue;
 			}
 			$after = static::request( $url );
-			if ( self::worse( $name, $before[ $name ], $after ) ) {
+			if ( self::worse( $name, $before[ $name ], $after, $url ) ) {
 				// One more try, so that a short hiccup does not undo a good change.
 				usleep( 500000 );
 				$after = static::request( $url );
 			}
-			if ( self::worse( $name, $before[ $name ], $after ) ) {
+			if ( self::worse( $name, $before[ $name ], $after, $url ) ) {
 				$broken[] = $name;
 			}
 		}
@@ -72,18 +79,34 @@ class Health {
 	 * @param string     $name   Page.
 	 * @param array      $before Earlier response.
 	 * @param array|null $after  Response now.
+	 * @param string     $this_page Address of the page.
 	 * @return bool
 	 */
-	public static function worse( $name, array $before, $after ) {
+	public static function worse( $name, array $before, $after, $this_page = '' ) {
 		if ( ! self::works( $after ) ) {
 			return true;
 		}
 		if ( 'rest' === $name ) {
 			return false; // A control may refuse visitors here on purpose.
 		}
+		// A page that sends visitors to itself never opens.
+		$to = self::header( $after, 'location' );
+		if ( $to && self::header( $before, 'location' ) !== $to && self::plain( $to[0] ) === self::plain( $this_page ) ) {
+			return true;
+		}
 		// A PHP error can cut a page short and still answer 200.
 		$cut = false !== stripos( $before['body'], '</html>' ) && false === stripos( $after['body'], '</html>' ) && $after['status'] < 300;
 		return $cut || ( $before['status'] < 400 && $after['status'] >= 400 );
+	}
+
+	/**
+	 * Address without what we add to skip caches.
+	 *
+	 * @param string $url Address.
+	 * @return string
+	 */
+	private static function plain( $url ) {
+		return untrailingslashit( remove_query_arg( 'hardensense_nocache', $url ) );
 	}
 
 	/**
@@ -101,7 +124,7 @@ class Health {
 	 *
 	 * @param string $url  Address.
 	 * @param array  $args Extra request arguments.
-	 * @return array|null Status and body, or null when the site can't reach itself.
+	 * @return array|null Status, body and headers, or null when the site can't reach itself.
 	 */
 	public static function request( $url, array $args = array() ) {
 		$response = wp_remote_request(
@@ -120,9 +143,42 @@ class Health {
 		if ( is_wp_error( $response ) ) {
 			return null;
 		}
+		$headers = wp_remote_retrieve_headers( $response );
 		return array(
-			'status' => (int) wp_remote_retrieve_response_code( $response ),
-			'body'   => (string) wp_remote_retrieve_body( $response ),
+			'status'  => (int) wp_remote_retrieve_response_code( $response ),
+			'body'    => (string) wp_remote_retrieve_body( $response ),
+			'headers' => array_change_key_case( is_object( $headers ) ? $headers->getAll() : (array) $headers ),
 		);
+	}
+
+	/**
+	 * Opens a page once per test run. Many controls look at the same few pages.
+	 *
+	 * @param string $url Address.
+	 * @return array|null
+	 */
+	public static function page( $url ) {
+		if ( ! array_key_exists( $url, self::$pages ) ) {
+			self::$pages[ $url ] = self::request( $url );
+		}
+		return self::$pages[ $url ];
+	}
+
+	/**
+	 * Forgets earlier answers of page().
+	 */
+	public static function forget() {
+		self::$pages = array();
+	}
+
+	/**
+	 * Values of one response header.
+	 *
+	 * @param array|null $response Response.
+	 * @param string     $name     Header, in lower case.
+	 * @return string[]
+	 */
+	public static function header( $response, $name ) {
+		return isset( $response['headers'][ $name ] ) ? array_values( (array) $response['headers'][ $name ] ) : array();
 	}
 }

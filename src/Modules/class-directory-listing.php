@@ -28,6 +28,13 @@ final class Directory_Listing extends Module {
 	/**
 	 * {@inheritDoc}
 	 */
+	public function group() {
+		return 'server';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
 	public function weight() {
 		return 5;
 	}

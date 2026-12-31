@@ -1,5 +1,5 @@
 import { createRoot, useState, useEffect, useRef } from '@wordpress/element';
-import { Button, ToggleControl, CheckboxControl, SearchControl, Notice, Spinner, Modal } from '@wordpress/components';
+import { Button, ToggleControl, SelectControl, TextControl, TextareaControl, CheckboxControl, SearchControl, Notice, Spinner, Modal } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { dateI18n, getSettings } from '@wordpress/date';
@@ -18,8 +18,19 @@ const STATUS = {
 	open: __( 'Open gap', 'hardensense-security' ),
 	closed: __( 'Closed and tested', 'hardensense-security' ),
 	ineffective: __( 'On, but not working', 'hardensense-security' ),
-	untested: __( 'On, not tested', 'hardensense-security' ),
+	untested: __( 'On, could not be tested', 'hardensense-security' ),
+	elsewhere: __( 'Already closed', 'hardensense-security' ),
+	unchecked: __( 'Not checked', 'hardensense-security' ),
 };
+const GROUPS = {
+	users: __( 'Users and login', 'hardensense-security' ),
+	server: __( 'Server and files', 'hardensense-security' ),
+	rest: __( 'REST API and XML-RPC', 'hardensense-security' ),
+	https: __( 'HTTPS and cookies', 'hardensense-security' ),
+	info: __( 'Information', 'hardensense-security' ),
+};
+const statusText = ( c ) => ( ! c.counts && ! c.on && ! c.unavailable && c.status !== 'elsewhere' ? __( 'Off', 'hardensense-security' ) : STATUS[ c.status ] );
+const isClosed = ( c ) => c.status === 'closed' || c.status === 'elsewhere';
 const REASONS = {
 	site_check: __( 'a page stopped working', 'hardensense-security' ),
 	browser_check: __( 'your browser could not open a page', 'hardensense-security' ),
@@ -49,6 +60,10 @@ function describe( e ) {
 	if ( 'paused' in e ) {
 		parts.push( e.paused ? __( 'Protection paused', 'hardensense-security' ) : __( 'Protection resumed', 'hardensense-security' ) );
 	}
+	const tuned = ( e.options || [] ).filter( ( id ) => ! [ ...( e.on || [] ), ...( e.off || [] ) ].includes( id ) ).length;
+	if ( tuned ) {
+		parts.push( sprintf( /* translators: %d: number of controls. */ _n( 'Changed the options of %d control', 'Changed the options of %d controls', tuned, 'hardensense-security' ), tuned ) );
+	}
 	return parts.join( '. ' ) || __( 'Settings changed', 'hardensense-security' );
 }
 
@@ -57,10 +72,34 @@ function outcome( e ) {
 	return e.result === 'rolled_back' ? time + '. ' + sprintf( /* translators: %s: reason. */ __( 'Undone automatically because %s.', 'hardensense-security' ), REASONS[ e.reason ] || e.reason ) : time;
 }
 
-function Control( { control, on, onChange, disabled } ) {
+function Option( { option, value, onChange, disabled } ) {
+	const shared = { label: option.label, help: option.help, disabled, __nextHasNoMarginBottom: true };
+	const [ typed, setTyped ] = useState( null );
+	useEffect( () => setTyped( null ), [ value ] );
+	switch ( option.type ) {
+		case 'select':
+			return <SelectControl { ...shared } __next40pxDefaultSize value={ value } options={ option.choices } onChange={ onChange } />;
+		case 'multi':
+			return (
+				<fieldset className="hardensense-ticks">
+					<legend>{ option.label }</legend>
+					{ option.choices.map( ( c ) => (
+						<CheckboxControl key={ c.value } label={ c.label } checked={ value.includes( c.value ) } disabled={ disabled } onChange={ ( on ) => onChange( option.choices.map( ( o ) => o.value ).filter( ( v ) => ( v === c.value ? on : value.includes( v ) ) ) ) } __nextHasNoMarginBottom />
+					) ) }
+				</fieldset>
+			);
+		case 'list':
+			// The text stays as typed until the field is left. Splitting it on every key would eat new lines.
+			return <TextareaControl { ...shared } dir="ltr" value={ null === typed ? value.join( '\n' ) : typed } onChange={ setTyped } onBlur={ () => null !== typed && onChange( typed.split( '\n' ).map( ( l ) => l.trim() ).filter( Boolean ) ) } />;
+		default:
+			return <TextControl { ...shared } __next40pxDefaultSize maxLength={ 200 } value={ value } onChange={ onChange } />;
+	}
+}
+
+function Control( { control, on, values, onChange, onOption, disabled } ) {
 	const [ open, setOpen ] = useState( false );
 	const { text } = control;
-	const pending = on !== control.on;
+	const pending = on !== control.on || JSON.stringify( values ) !== JSON.stringify( control.values );
 	const id = 'hardensense-' + control.id;
 	return (
 		<li className="hardensense-card">
@@ -71,10 +110,18 @@ function Control( { control, on, onChange, disabled } ) {
 				</div>
 				<span className={ 'hardensense-chip is-' + control.risk }>{ RISKS[ control.risk ] }</span>
 				<span className={ 'hardensense-status is-' + ( pending ? 'pending' : control.status ) }>
-					{ pending ? __( 'Not applied yet', 'hardensense-security' ) : STATUS[ control.status ] }
+					{ pending ? __( 'Not applied yet', 'hardensense-security' ) : control.unavailable ? __( 'Not possible yet', 'hardensense-security' ) : statusText( control ) }
 				</span>
-				<ToggleControl label={ <span className="screen-reader-text">{ text.title }</span> } checked={ on } onChange={ onChange } disabled={ disabled } __nextHasNoMarginBottom />
+				<ToggleControl label={ <span className="screen-reader-text">{ text.title }</span> } checked={ on } onChange={ onChange } disabled={ disabled || ( !! control.unavailable && ! on ) } __nextHasNoMarginBottom />
 			</div>
+			{ control.unavailable && <p className="hardensense-note">{ control.unavailable }</p> }
+			{ on && control.options.length > 0 && (
+				<div className="hardensense-options">
+					{ control.options.filter( ( o ) => ! o.when || Object.entries( o.when ).every( ( [ k, v ] ) => values[ k ] === v ) ).map( ( o ) => (
+						<Option key={ o.key } option={ o } value={ values[ o.key ] } disabled={ disabled } onChange={ ( v ) => onOption( o.key, v ) } />
+					) ) }
+				</div>
+			) }
 			<Button variant="link" aria-expanded={ open } aria-controls={ id + '-more' } onClick={ () => setOpen( ! open ) }>
 				{ open ? __( 'Hide details', 'hardensense-security' ) : __( 'What it does, what may break, how to undo it', 'hardensense-security' ) }
 			</Button>
@@ -85,9 +132,9 @@ function Control( { control, on, onChange, disabled } ) {
 					<div><dt>{ __( 'How to undo it', 'hardensense-security' ) }</dt><dd>{ text.undo }</dd></div>
 				</dl>
 			</div>
-			{ control.snippet && on && (
+			{ control.snippet && on && control.status !== 'closed' && (
 				<div className="hardensense-snippet">
-					<p>{ __( 'Hardensense can’t write rules for your web server. Ask your host to add this to the server settings, then choose Test again.', 'hardensense-security' ) }</p>
+					<p>{ __( 'Your web server only accepts this in its own settings. Ask your host to add this to the server settings, then choose Test again.', 'hardensense-security' ) }</p>
 					<pre tabIndex="0">{ control.snippet }</pre>
 				</div>
 			) }
@@ -95,63 +142,95 @@ function Control( { control, on, onChange, disabled } ) {
 	);
 }
 
-function Hardening( { state, busy, change, retest } ) {
-	const [ draft, setDraft ] = useState( {} );
+function Review( { changed, isOn, resumes, onCancel, onApply } ) {
+	return (
+		<Modal title={ __( 'Review your changes', 'hardensense-security' ) } onRequestClose={ onCancel }>
+			<ul className="hardensense-review">
+				{ changed.map( ( c ) => (
+					<li key={ c.id }>
+						<strong>{ sprintf( isOn( c ) === c.on ? /* translators: %s: control. */ __( 'New options: %s', 'hardensense-security' ) : isOn( c ) ? /* translators: %s: control. */ __( 'On: %s', 'hardensense-security' ) : /* translators: %s: control. */ __( 'Off: %s', 'hardensense-security' ), c.text.title ) }</strong>
+						{ isOn( c ) && <p>{ sprintf( /* translators: %s: what may break. */ __( 'May break: %s', 'hardensense-security' ), c.text.breaks ) }</p> }
+					</li>
+				) ) }
+			</ul>
+			{ resumes && <p><strong>{ __( 'This also resumes protection, which is paused now. All controls that are on become active.', 'hardensense-security' ) }</strong></p> }
+			<p>{ __( 'Hardensense saves a snapshot, applies the changes and tests your site. If a page breaks, everything is put back. Keep this tab open.', 'hardensense-security' ) }</p>
+			<div className="hardensense-row is-end">
+				<Button variant="tertiary" onClick={ onCancel }>{ __( 'Cancel', 'hardensense-security' ) }</Button>
+				<Button variant="primary" onClick={ onApply }>{ __( 'Apply and test', 'hardensense-security' ) }</Button>
+			</div>
+		</Modal>
+	);
+}
+
+function Controls( { state, busy, change, retest, controls, groups, intro } ) {
+	const [ draft, setDraft ] = useState( { modules: {}, options: {} } );
 	const [ search, setSearch ] = useState( '' );
+	const [ group, setGroup ] = useState( '' );
+	const [ openOnly, setOpenOnly ] = useState( false );
 	const [ review, setReview ] = useState( false );
-	useEffect( () => setDraft( {} ), [ state ] );
-	const isOn = ( c ) => ( c.id in draft ? draft[ c.id ] : c.on );
-	const changed = state.controls.filter( ( c ) => isOn( c ) !== c.on );
-	const shown = state.controls.filter( ( c ) => ( c.text.title + ' ' + c.text.description ).toLowerCase().includes( search.trim().toLowerCase() ) );
+	const clear = () => setDraft( { modules: {}, options: {} } );
+	useEffect( clear, [ state ] );
+	const isOn = ( c ) => ( c.id in draft.modules ? draft.modules[ c.id ] : c.on );
+	const values = ( c ) => ( { ...c.values, ...draft.options[ c.id ] } );
+	const isChanged = ( c ) => isOn( c ) !== c.on || ( isOn( c ) && JSON.stringify( values( c ) ) !== JSON.stringify( c.values ) );
+	const changed = controls.filter( isChanged );
+	const shown = controls.filter( ( c ) => ( c.text.title + ' ' + c.text.description + ' ' + c.text.does ).toLowerCase().includes( search.trim().toLowerCase() ) && ( ! group || c.group === group ) && ( ! openOnly || ! isClosed( c ) || isChanged( c ) ) );
 	const resumes = state.paused && changed.some( isOn );
 	const apply = () => {
 		setReview( false );
 		// Someone who turns a control on expects it to work, so this also ends a pause. The review says so.
-		change( 'apply', { changes: { ...( resumes ? { paused: false } : {} ), modules: Object.fromEntries( changed.map( ( c ) => [ c.id, isOn( c ) ] ) ) } } );
+		change( 'apply', { changes: {
+			...( resumes ? { paused: false } : {} ),
+			modules: Object.fromEntries( changed.map( ( c ) => [ c.id, isOn( c ) ] ) ),
+			options: Object.fromEntries( changed.filter( ( c ) => draft.options[ c.id ] ).map( ( c ) => [ c.id, draft.options[ c.id ] ] ) ),
+		} } );
 	};
 	return (
 		<>
-			<p className="hardensense-intro">{ __( 'The most serious gaps come first. Nothing changes until you choose Review and apply.', 'hardensense-security' ) }</p>
+			<p className="hardensense-intro">{ intro }</p>
 			<div className="hardensense-row">
 				<div className="hardensense-grow">
 					<SearchControl label={ __( 'Search controls', 'hardensense-security' ) } value={ search } onChange={ setSearch } __nextHasNoMarginBottom />
 				</div>
 				<Button variant="secondary" onClick={ retest } disabled={ busy }>{ __( 'Test again', 'hardensense-security' ) }</Button>
 			</div>
+			<div className="hardensense-row hardensense-filters">
+				{ groups && (
+					<div className="hardensense-pills" role="group" aria-label={ __( 'Filter by subject', 'hardensense-security' ) }>
+						{ Object.entries( { '': __( 'All', 'hardensense-security' ), ...groups } ).map( ( [ id, label ] ) => <button type="button" key={ id } aria-pressed={ group === id } onClick={ () => setGroup( id ) }>{ label }</button> ) }
+					</div>
+				) }
+				<CheckboxControl label={ __( 'Hide what is closed', 'hardensense-security' ) } checked={ openOnly } onChange={ setOpenOnly } __nextHasNoMarginBottom />
+			</div>
 			<ul className="hardensense-list">
 				{ shown.map( ( c ) => (
-					<Control key={ c.id } control={ c } on={ isOn( c ) } disabled={ busy || state.off_switch } onChange={ ( on ) => setDraft( { ...draft, [ c.id ]: on } ) } />
+					<Control
+						key={ c.id }
+						control={ c }
+						on={ isOn( c ) }
+						values={ values( c ) }
+						disabled={ busy || state.off_switch }
+						onChange={ ( on ) => setDraft( { ...draft, modules: { ...draft.modules, [ c.id ]: on } } ) }
+						onOption={ ( key, value ) => setDraft( { ...draft, options: { ...draft.options, [ c.id ]: { ...draft.options[ c.id ], [ key ]: value } } } ) }
+					/>
 				) ) }
 			</ul>
-			{ ! shown.length && <p>{ __( 'No control matches your search.', 'hardensense-security' ) }</p> }
+			{ ! shown.length && <p className="hardensense-card">{ __( 'No control matches these filters.', 'hardensense-security' ) }</p> }
 			{ changed.length > 0 && (
 				<div className="hardensense-bar">
 					<span className="hardensense-grow">{ sprintf( /* translators: %d: number of changes. */ _n( '%d change waiting', '%d changes waiting', changed.length, 'hardensense-security' ), changed.length ) }</span>
-					<Button variant="tertiary" onClick={ () => setDraft( {} ) } disabled={ busy }>{ __( 'Discard', 'hardensense-security' ) }</Button>
+					<Button variant="tertiary" onClick={ clear } disabled={ busy }>{ __( 'Discard', 'hardensense-security' ) }</Button>
 					<Button variant="primary" onClick={ () => setReview( true ) } disabled={ busy }>{ __( 'Review and apply', 'hardensense-security' ) }</Button>
 				</div>
 			) }
-			{ review && (
-				<Modal title={ __( 'Review your changes', 'hardensense-security' ) } onRequestClose={ () => setReview( false ) }>
-					<ul className="hardensense-review">
-						{ changed.map( ( c ) => (
-							<li key={ c.id }>
-								<strong>{ isOn( c ) ? sprintf( /* translators: %s: control. */ __( 'On: %s', 'hardensense-security' ), c.text.title ) : sprintf( /* translators: %s: control. */ __( 'Off: %s', 'hardensense-security' ), c.text.title ) }</strong>
-								{ isOn( c ) && <p>{ sprintf( /* translators: %s: what may break. */ __( 'May break: %s', 'hardensense-security' ), c.text.breaks ) }</p> }
-							</li>
-						) ) }
-					</ul>
-					{ resumes && <p><strong>{ __( 'This also resumes protection, which is paused now. All controls that are on become active.', 'hardensense-security' ) }</strong></p> }
-					<p>{ __( 'Hardensense saves a snapshot, applies the changes and tests your site. If a page breaks, everything is put back. Keep this tab open.', 'hardensense-security' ) }</p>
-					<div className="hardensense-row is-end">
-						<Button variant="tertiary" onClick={ () => setReview( false ) }>{ __( 'Cancel', 'hardensense-security' ) }</Button>
-						<Button variant="primary" onClick={ apply }>{ __( 'Apply and test', 'hardensense-security' ) }</Button>
-					</div>
-				</Modal>
-			) }
+			{ review && <Review changed={ changed } isOn={ isOn } resumes={ resumes } onCancel={ () => setReview( false ) } onApply={ apply } /> }
 		</>
 	);
 }
+
+const Hardening = ( props ) => <Controls { ...props } groups={ GROUPS } controls={ props.state.controls.filter( ( c ) => c.group !== 'headers' ) } intro={ __( 'The most serious gaps come first. Nothing changes until you choose Review and apply.', 'hardensense-security' ) } />;
+const Headers = ( props ) => <Controls { ...props } controls={ props.state.controls.filter( ( c ) => c.group === 'headers' ) } intro={ __( 'Headers tell browsers what your pages may do. HTTPS options are under Hardening. After a change, empty your page cache if you use one.', 'hardensense-security' ) } />;
 
 function Ring( { part, total } ) {
 	const length = 2 * Math.PI * 52;
@@ -164,9 +243,10 @@ function Ring( { part, total } ) {
 }
 
 function Dashboard( { state, busy, change, go } ) {
-	const closed = state.controls.filter( ( c ) => c.status === 'closed' ).length;
-	const total = state.controls.length;
-	const next = state.controls.filter( ( c ) => c.status !== 'closed' ).slice( 0, 3 );
+	const gaps = state.controls.filter( ( c ) => c.counts );
+	const closed = gaps.filter( isClosed ).length;
+	const total = gaps.length;
+	const next = gaps.filter( ( c ) => ! isClosed( c ) ).slice( 0, 3 );
 	const last = state.history[ 0 ];
 	return (
 		<>
@@ -179,7 +259,9 @@ function Dashboard( { state, busy, change, go } ) {
 					<h2>{ closed === total ? __( 'Every gap Hardensense covers is closed', 'hardensense-security' ) : sprintf( /* translators: %d: open gaps. */ _n( '%d gap is still open', '%d gaps are still open', total - closed, 'hardensense-security' ), total - closed ) }</h2>
 					<p>{ __( 'A gap only counts as closed after it passed a test on your live site.', 'hardensense-security' ) }</p>
 					<div className="hardensense-row">
-						<Button variant="primary" onClick={ () => go( 'hardening' ) }>{ __( 'Open hardening', 'hardensense-security' ) }</Button>
+						{ state.history.length || closed === total
+							? <Button variant="primary" onClick={ () => go( 'hardening' ) }>{ __( 'Open hardening', 'hardensense-security' ) }</Button>
+							: <Button variant="primary" onClick={ () => go( 'wizard' ) }>{ __( 'Set up in one minute', 'hardensense-security' ) }</Button> }
 						<Button variant="secondary" disabled={ busy || state.off_switch } onClick={ () => change( 'apply', { changes: { paused: ! state.paused } } ) }>
 							{ state.paused ? __( 'Resume protection', 'hardensense-security' ) : __( 'Pause protection', 'hardensense-security' ) }
 						</Button>
@@ -198,6 +280,178 @@ function Dashboard( { state, busy, change, go } ) {
 				</section>
 			</div>
 		</>
+	);
+}
+
+const USERNAMES = {
+	author_link: __( 'Author links, such as ?author=1', 'hardensense-security' ),
+	rest_users: __( 'User list in the REST API', 'hardensense-security' ),
+	sitemap: __( 'User sitemap', 'hardensense-security' ),
+	embed: __( 'Author details in embeds', 'hardensense-security' ),
+	login_message: __( 'Messages on the login page', 'hardensense-security' ),
+	display_name: __( 'Public name that is also the login name', 'hardensense-security' ),
+	author_slug: __( 'Login name in author page addresses', 'hardensense-security' ),
+};
+const USERNAME_HELP = {
+	display_name: __( 'Choose another “Display name publicly as” in the user’s profile.', 'hardensense-security' ),
+	author_slug: __( 'WordPress makes this address from the login name. Use a long password, because the name can be found.', 'hardensense-security' ),
+};
+const TLS = {
+	sslv3: __( 'SSL 3.0', 'hardensense-security' ),
+	tls10: __( 'TLS 1.0', 'hardensense-security' ),
+	tls11: __( 'TLS 1.1', 'hardensense-security' ),
+	broken: __( 'Broken ciphers (RC4, DES, 3DES)', 'hardensense-security' ),
+	no_pfs: __( 'Older ciphers without forward secrecy', 'hardensense-security' ),
+	tls12: __( 'TLS 1.2', 'hardensense-security' ),
+	tls13: __( 'TLS 1.3', 'hardensense-security' ),
+};
+const MODERN = [ 'tls12', 'tls13' ];
+const CIPHERS = 'ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305';
+const ADVICE = {
+	no_https: [ __( 'Your site does not use HTTPS', 'hardensense-security' ), __( 'Ask your host for a free certificate, then change both addresses under Settings, General.', 'hardensense-security' ) ],
+	debug_display: [ __( 'PHP errors are shown to everyone', 'hardensense-security' ), __( 'Set WP_DEBUG_DISPLAY to false in wp-config.php.', 'hardensense-security' ) ],
+	debug_log: [ __( 'The debug log is in a public folder', 'hardensense-security' ), __( 'In wp-config.php, set WP_DEBUG_LOG to a path outside your website folder. “Block sensitive files” also closes this.', 'hardensense-security' ) ],
+	salts: [ __( 'Login keys are missing, short or used twice', 'hardensense-security' ), __( 'Replace the keys and salts in wp-config.php with new ones from api.wordpress.org/secret-key/1.1/salt. Everyone has to log in again.', 'hardensense-security' ) ],
+	admin_user: [ __( 'There is a user called “admin”', 'hardensense-security' ), __( 'Bots try this name first. Make a new administrator, log in with it, then delete “admin” and give its posts to the new user.', 'hardensense-security' ) ],
+	prefix: [ __( 'The database uses the standard “wp_” prefix', 'hardensense-security' ), __( 'This is a minor point. Changing it on a live site is risky, so we advise leaving it.', 'hardensense-security' ) ],
+	config_mode: [ __( 'Other accounts on the server may read or change wp-config.php', 'hardensense-security' ), __( 'Ask your host to set its file mode to 640 or 600.', 'hardensense-security' ) ],
+	phpinfo: [ __( 'Files that show your server’s settings', 'hardensense-security' ), __( 'Delete these files if you don’t need them.', 'hardensense-security' ) ],
+	copies: [ __( 'Copies of your site or database in the public folder', 'hardensense-security' ), __( 'Move these files off the web server. Anyone who guesses the name can download them.', 'hardensense-security' ) ],
+};
+
+function Result( { label, good, state, was, help } ) {
+	return (
+		<li className="hardensense-row">
+			<span className="hardensense-grow">{ label }{ help && <p>{ help }</p> }</span>
+			{ was && <span className="hardensense-chip is-safe">{ was }</span> }
+			<span className={ 'hardensense-status is-' + ( null === good ? 'untested' : good ? 'closed' : 'ineffective' ) }>{ state }</span>
+		</li>
+	);
+}
+
+function Test( { state, busy, retest } ) {
+	const report = state.report;
+	const stale = report && state.history.length > 0 && state.history[ 0 ].time > report.time;
+	const before = report && ! stale && report.before;
+	const known = { open: __( 'Leaks', 'hardensense-security' ), closed: __( 'Closed', 'hardensense-security' ), unknown: __( 'Could not be tested', 'hardensense-security' ) };
+	const better = ( now, then ) => ( now && then ? __( 'Was open', 'hardensense-security' ) : null );
+	const bad = report ? Object.keys( report.tls ).filter( ( k ) => ! MODERN.includes( k ) && report.tls[ k ] === 'on' ) : [];
+	return (
+		<>
+			<section className="hardensense-card hardensense-row">
+				<div className="hardensense-grow">
+					<h2>{ __( 'See your site the way a bot sees it', 'hardensense-security' ) }</h2>
+					<p>{ __( 'Hardensense opens your own pages from your own server. Nothing is sent to anyone else, and nothing is changed.', 'hardensense-security' ) }</p>
+					{ report && <p>{ sprintf( /* translators: %s: date and time. */ __( 'Last test: %s', 'hardensense-security' ), when( report.time ) ) }</p> }
+				</div>
+				<Button variant="primary" onClick={ retest } disabled={ busy || state.off_switch }>{ report ? __( 'Test again', 'hardensense-security' ) : __( 'Test my site', 'hardensense-security' ) }</Button>
+			</section>
+			{ report && ! report.reachable && <Notice status="warning" isDismissible={ false }>{ __( 'Your server could not open its own pages, so most tests have no result. Ask your host to allow “loopback requests”.', 'hardensense-security' ) }</Notice> }
+			{ stale && <Notice status="info" isDismissible={ false }>{ __( 'You changed something after this test. Test again to see the result.', 'hardensense-security' ) }</Notice> }
+			{ report && (
+				<div className="hardensense-grid">
+					<div>
+					<section className="hardensense-card">
+						<h2>{ __( 'Username leaks', 'hardensense-security' ) }</h2>
+						<ul className="hardensense-results">
+							{ Object.entries( report.usernames ).map( ( [ id, s ] ) => <Result key={ id } label={ USERNAMES[ id ] } good={ s === 'unknown' ? null : s === 'closed' } state={ known[ s ] } was={ better( s === 'closed', before && before.usernames[ id ] === 'open' ) } help={ s === 'open' ? USERNAME_HELP[ id ] : null } /> ) }
+						</ul>
+						{ [ 'user_enum', 'login_errors' ].some( ( id ) => state.controls.some( ( c ) => c.id === id && ! c.on && c.status === 'open' ) ) && <p>{ __( 'Turn on “Stop username scans” and “Use one message for failed logins” under Hardening to close the first five.', 'hardensense-security' ) }</p> }
+					</section>
+					<section className="hardensense-card">
+						<h2>{ __( 'Encryption (TLS)', 'hardensense-security' ) }</h2>
+						{ Object.keys( report.tls ).length ? (
+							<ul className="hardensense-results">
+								{ Object.keys( TLS ).filter( ( id ) => report.tls[ id ] ).map( ( id ) => {
+									const s = report.tls[ id ];
+									return <Result key={ id } label={ TLS[ id ] } good={ s === 'unknown' ? null : MODERN.includes( id ) ? s === 'on' : s === 'off' } state={ s === 'unknown' ? known.unknown : s === 'on' ? __( 'On', 'hardensense-security' ) : __( 'Off', 'hardensense-security' ) } />;
+								} ) }
+							</ul>
+						) : <p>{ __( 'This could not be tested. Your site has no HTTPS address, or your server can’t open it.', 'hardensense-security' ) }</p> }
+						{ bad.length > 0 && <p>{ __( 'Only your host can turn these off. Send them the lines for your server:', 'hardensense-security' ) }</p> }
+						{ ( bad.length > 0 || report.tls.tls12 === 'on' ) && (
+							<details open={ bad.length > 0 }>
+								<summary>{ __( 'Server settings to copy', 'hardensense-security' ) }</summary>
+								<p>{ __( 'Apache and LiteSpeed', 'hardensense-security' ) }</p>
+								<pre tabIndex="0">{ 'SSLProtocol -all +TLSv1.2 +TLSv1.3\nSSLCipherSuite ' + CIPHERS }</pre>
+								<p>{ __( 'Nginx', 'hardensense-security' ) }</p>
+								<pre tabIndex="0">{ 'ssl_protocols TLSv1.2 TLSv1.3;\nssl_ciphers ' + CIPHERS + ';' }</pre>
+								{ report.tls.tls13 === 'on' && <p>{ __( 'Advanced: leave out TLSv1.2 to allow only TLS 1.3. This locks out older phones, browsers and some payment services. TLS 1.2 with these ciphers is still safe.', 'hardensense-security' ) }</p> }
+							</details>
+						) }
+					</section>
+					<section className="hardensense-card">
+						<h2>{ __( 'Advice', 'hardensense-security' ) }</h2>
+						<p>{ __( 'Hardensense does not change these by itself.', 'hardensense-security' ) }</p>
+						<ul className="hardensense-results">
+							{ Object.entries( ADVICE ).filter( ( [ id ] ) => id in report.advice ).map( ( [ id, [ title, help ] ] ) => (
+								<li key={ id }><strong>{ title }</strong>{ report.advice[ id ].length > 0 && <> <code>{ report.advice[ id ].join( ', ' ) }</code></> }<p>{ help }</p></li>
+							) ) }
+							{ ! Object.keys( report.advice ).length && <li>{ __( 'Nothing found.', 'hardensense-security' ) }</li> }
+						</ul>
+					</section>
+					</div>
+					<section className="hardensense-card">
+						<h2>{ __( 'Gaps and headers', 'hardensense-security' ) }</h2>
+						<ul className="hardensense-results">
+							{ state.controls.filter( ( c ) => c.counts ).map( ( c ) => <Result key={ c.id } label={ c.text.title } good={ isClosed( c ) ? true : [ 'untested', 'unchecked' ].includes( c.status ) ? null : false } state={ STATUS[ c.status ] } was={ better( isClosed( c ), before && before.controls[ c.id ] === 'ineffective' ) } /> ) }
+						</ul>
+					</section>
+				</div>
+			) }
+		</>
+	);
+}
+
+const SITES = {
+	blog: [ __( 'Blog', 'hardensense-security' ), __( 'Posts and comments', 'hardensense-security' ), [ 'pingbacks', 'cookies', 'header_frame', 'header_permissions' ] ],
+	business: [ __( 'Business', 'hardensense-security' ), __( 'Pages and contact forms', 'hardensense-security' ), [ 'pingbacks', 'xmlrpc', 'cookies', 'header_frame', 'header_permissions' ] ],
+	shop: [ __( 'Shop', 'hardensense-security' ), __( 'Orders and payments', 'hardensense-security' ), [ 'pingbacks', 'cookies', 'header_frame' ] ],
+	headless: [ __( 'Headless', 'hardensense-security' ), __( 'Another app shows the content', 'hardensense-security' ), [ 'pingbacks', 'xmlrpc' ] ],
+};
+// A separate front end reads authors and may send batches without logging in.
+const NOT_FOR = { headless: [ 'user_enum', 'rest_batch' ] };
+
+function Wizard( { state, busy, change, go } ) {
+	const [ site, setSite ] = useState( '' );
+	const [ skipped, setSkipped ] = useState( [] );
+	const heading = useRef();
+	useEffect( () => {
+		if ( site ) {
+			heading.current.focus();
+		}
+	}, [ site ] );
+	const plan = site ? state.controls.filter( ( c ) => ! c.on && ! isClosed( c ) && ! c.unavailable && ( c.risk === 'safe' || SITES[ site ][ 2 ].includes( c.id ) ) && ! ( NOT_FOR[ site ] || [] ).includes( c.id ) ) : [];
+	const chosen = plan.filter( ( c ) => ! skipped.includes( c.id ) );
+	if ( ! site ) {
+		return (
+			<section className="hardensense-card">
+				<h2>{ __( 'What kind of site is this?', 'hardensense-security' ) }</h2>
+				<p>{ __( 'We use this to suggest controls that fit. Nothing changes yet.', 'hardensense-security' ) }</p>
+				<div className="hardensense-sites">
+					{ Object.entries( SITES ).map( ( [ id, [ name, about ] ] ) => <button type="button" key={ id } onClick={ () => setSite( id ) }><strong>{ name }</strong><span>{ about }</span></button> ) }
+				</div>
+				<div className="hardensense-row is-end"><Button variant="tertiary" onClick={ () => go( 'dashboard' ) }>{ __( 'Not now', 'hardensense-security' ) }</Button></div>
+			</section>
+		);
+	}
+	return (
+		<section className="hardensense-card">
+			<h2 ref={ heading } tabIndex="-1">{ plan.length ? __( 'Check the plan', 'hardensense-security' ) : __( 'Nothing left to suggest', 'hardensense-security' ) }</h2>
+			<p>{ plan.length ? __( 'Untick anything you don’t want. You can undo all of it later.', 'hardensense-security' ) : __( 'Everything that fits this kind of site is already closed.', 'hardensense-security' ) }</p>
+			<ul className="hardensense-results">
+				{ plan.map( ( c ) => (
+					<li key={ c.id }>
+						<CheckboxControl label={ c.text.title } help={ sprintf( /* translators: %s: what may break. */ __( 'May break: %s', 'hardensense-security' ), c.text.breaks ) } checked={ ! skipped.includes( c.id ) } disabled={ busy } onChange={ ( on ) => setSkipped( on ? skipped.filter( ( id ) => id !== c.id ) : [ ...skipped, c.id ] ) } __nextHasNoMarginBottom />
+					</li>
+				) ) }
+			</ul>
+			<p>{ __( 'Hardensense saves a snapshot, applies the changes and tests your site. If a page breaks, everything is put back. Keep this tab open.', 'hardensense-security' ) }</p>
+			<div className="hardensense-row is-end">
+				<Button variant="tertiary" disabled={ busy } onClick={ () => { setSite( '' ); setSkipped( [] ); } }>{ __( 'Back', 'hardensense-security' ) }</Button>
+				<Button variant="primary" disabled={ busy || state.off_switch || ! chosen.length } onClick={ async () => ( await change( 'apply', { changes: { paused: false, modules: Object.fromEntries( chosen.map( ( c ) => [ c.id, true ] ) ) } } ) ) && go( 'dashboard' ) }>{ __( 'Apply and test', 'hardensense-security' ) }</Button>
+			</div>
+		</section>
 	);
 }
 
@@ -289,8 +543,11 @@ function Settings( { state, busy, change, fail } ) {
 const SCREENS = [
 	[ 'dashboard', __( 'Dashboard', 'hardensense-security' ), Dashboard ],
 	[ 'hardening', __( 'Hardening', 'hardensense-security' ), Hardening ],
+	[ 'headers', __( 'Headers', 'hardensense-security' ), Headers ],
+	[ 'test', __( 'Test my site', 'hardensense-security' ), Test ],
 	[ 'backups', __( 'Backups', 'hardensense-security' ), Backups ],
 	[ 'settings', __( 'Settings', 'hardensense-security' ), Settings ],
+	[ 'wizard', __( 'Set-up', 'hardensense-security' ), Wizard ],
 ];
 
 function currentScreen() {
@@ -306,7 +563,12 @@ function App() {
 	const fail = ( e ) => setMessage( { status: 'error', text: e.code === 'invalid_json' ? __( 'WordPress’s REST API did not answer. Open Settings, Permalinks, choose Save Changes, then reload this page.', 'hardensense-security' ) : e.message || __( 'The site did not answer. Reload this page to see the current state.', 'hardensense-security' ) } );
 
 	useEffect( () => {
-		api( { path: '/hardensense/v1/state' } ).then( setState, fail );
+		api( { path: '/hardensense/v1/state' } ).then( ( now ) => {
+			setState( now );
+			if ( ! now.report && ! now.off_switch ) {
+				retest( true );
+			}
+		}, fail );
 		const follow = () => setScreen( currentScreen() );
 		window.addEventListener( 'hashchange', follow );
 		return () => window.removeEventListener( 'hashchange', follow );
@@ -324,7 +586,7 @@ function App() {
 		// WordPress printed the menu number when the page loaded, so it needs to follow changes.
 		const badge = document.querySelector( '#toplevel_page_hardensense .awaiting-mod' );
 		if ( state && badge ) {
-			const gaps = state.paused || state.off_switch ? state.controls.length : state.controls.filter( ( c ) => ! c.on ).length;
+			const gaps = state.controls.filter( ( c ) => c.counts && ! isClosed( c ) && ! ( c.on && c.status === 'untested' ) ).length;
 			badge.hidden = ! gaps;
 			badge.firstChild.textContent = gaps;
 		}
@@ -348,18 +610,21 @@ function App() {
 			} else {
 				setMessage( { status: 'success', text: done.result === 'unchanged' ? __( 'Nothing needed to change.', 'hardensense-security' ) : __( 'Applied. Your site passed its tests.', 'hardensense-security' ) } );
 			}
+			return done.result !== 'rolled_back';
 		} catch ( e ) {
 			fail( e );
 			api( { path: '/hardensense/v1/state' } ).then( setState, () => {} );
+		} finally {
+			setBusy( '' );
 		}
-		setBusy( '' );
+		return false;
 	};
-	const retest = async () => {
+	const retest = async ( quiet ) => {
 		setMessage( null );
 		setBusy( __( 'Testing the controls on your live site.', 'hardensense-security' ) );
 		try {
 			setState( await api( { path: '/hardensense/v1/verify', method: 'POST' } ) );
-			setMessage( { status: 'success', text: __( 'Tests finished.', 'hardensense-security' ) } );
+			setMessage( quiet === true ? null : { status: 'success', text: __( 'Tests finished.', 'hardensense-security' ) } );
 		} catch ( e ) {
 			fail( e );
 		}
@@ -374,7 +639,7 @@ function App() {
 				<h1 className="hardensense-grow">{ sprintf( /* translators: %s: screen name. */ __( 'Hardensense: %s', 'hardensense-security' ), title ) }</h1>
 			</header>
 			<nav aria-label={ __( 'Hardensense screens', 'hardensense-security' ) }>
-				{ SCREENS.map( ( [ id, label ] ) => <a key={ id } href={ '#/' + id } aria-current={ id === screen ? 'page' : undefined }>{ label }</a> ) }
+				{ SCREENS.filter( ( [ id ] ) => id !== 'wizard' ).map( ( [ id, label ] ) => <a key={ id } href={ '#/' + id } aria-current={ id === screen ? 'page' : undefined }>{ label }</a> ) }
 			</nav>
 			<div role="status" aria-live="polite">
 				{ busy && <p className="hardensense-busy"><Spinner />{ busy }</p> }

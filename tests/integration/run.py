@@ -64,13 +64,13 @@ on = lambda ids, v=True: {"changes": {"modules": {i: v for i in ids}}}
 anon, admin, sub = Browser(), Browser(), Browser()
 mods = lambda st: {c["id"]: c for c in st["controls"]}
 
-wp("user create sub sub@example.org --role=subscriber --user_pass=sub-pass-1")
+code, out = wp("user create reader reader@example.org --role=subscriber --user_pass=sub-pass-1"); ok("test subscriber made", code == 0, out)
 owned = content()
 original = b"# my own rule\r\n<IfModule mod_headers.c>\r\nHeader set X-Mine yes\r\n</IfModule>\r\n\r\n# BEGIN WordPress\n<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteBase /\nRewriteRule ^index\\.php$ - [L]\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule . /index.php [L]\n</IfModule>\n# END WordPress\n"
 put(HT, original)
 code, out = wp("plugin activate hardensense-security" + (" --network" if MULTI else "")); ok("activates", code == 0, out)
 ok("activation changes no server file", cat(HT) == original)
-ok("admin can log in", admin.login("boss", "lab-pass-1")); sub.login("sub", "sub-pass-1")
+ok("admin can log in", admin.login("boss", "lab-pass-1")); ok("subscriber can log in", sub.login("reader", "sub-pass-1") and sub.nonce not in (None, "0"))
 
 # Permissions
 ok("state refused to visitors", anon.api("state")[0] == 401)
@@ -80,7 +80,7 @@ ok("apply refused to subscribers", sub.api("apply", {**on(CORE), "change_id": "a
 s, st = admin.api("state"); ok("state served to admin", s == 200 and len(st["controls"]) >= 4, st)
 ok("nothing on by default", s == 200 and not any(c["on"] for c in st["controls"]))
 if MULTI:
-    wp("user create site siteadmin@example.org --role=administrator --user_pass=site-pass-1"); b = Browser(); b.login("site", "site-pass-1")
+    wp("user create siteadmin siteadmin@example.org --role=administrator --user_pass=site-pass-1"); b = Browser(); ok("site admin can log in", b.login("siteadmin", "site-pass-1") and b.nonce not in (None, "0"))
     ok("site admin of a network refused", b.api("state")[0] == 403)
 ok("path trick in snapshot id refused", admin.api("restore", {"snapshot": "../../../etc", "change_id": "a" * 32})[0] == 400)
 ok("bad import refused", admin.api("import", {"data": {"x": 1}, "change_id": "a" * 32})[0] == 400)

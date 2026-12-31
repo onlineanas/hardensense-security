@@ -28,6 +28,13 @@ final class Uploads_Php extends Module {
 	/**
 	 * {@inheritDoc}
 	 */
+	public function group() {
+		return 'server';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
 	public function weight() {
 		return 10;
 	}

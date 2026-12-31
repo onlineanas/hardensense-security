@@ -26,6 +26,13 @@ final class File_Editor extends Module {
 	/**
 	 * {@inheritDoc}
 	 */
+	public function group() {
+		return 'users';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
 	public function weight() {
 		return 5;
 	}

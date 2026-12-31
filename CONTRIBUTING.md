@@ -19,10 +19,12 @@ Thank you for helping. Bug reports, tests on other servers and hosts, translatio
    ```bash
    tests/lab/site.sh demo 7.2 wordpress:7.2-php8.3-apache 8101
    python3 tests/integration/run.py demo 8101
+   tests/lab/site.sh demo 7.2 wordpress:7.2-php8.3-apache 8101
+   python3 tests/integration/hardening.py demo 8101
    ```
    `tests/lab/matrix.sh` runs them on all 13 set-ups.
 4. Say in the pull request what you tested, and what you did not.
 
 ## Adding a control
 
-Add a class in `src/Modules` that extends `Module`, list it in `src/Core/class-registry.php`, and give it a `verify()` that tests the live site. Add tests for on, off and undo.
+Add a class in `src/Modules` that extends `Module`, list it in `src/Core/class-plugin.php`, and give it a `verify()` that tests the live site. Add it to `tests/integration/hardening.py`, then run `php tools/features.php` to update the feature list.

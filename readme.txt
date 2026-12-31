@@ -4,7 +4,7 @@ Tags: security, hardening, htaccess, rest api, backup
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,12 +21,18 @@ Hardensense shows which common gaps are open on your site and closes them one sw
 * Your posts, pages, comments and design are never changed.
 * No tracking, ads or locked features, and no requests to other services.
 
-= Controls in this version =
+= 24 controls =
 
-* Block anonymous REST batch requests
-* Stop PHP from running in the uploads folder
-* Turn off directory listing
-* Turn off the theme and plugin file editors
+* Users and login: stop username scans, one message for failed logins, no file editors.
+* Server and files: no PHP in uploads, no access to logs, backups and other sensitive files, no directory listing, no TRACE requests.
+* REST API and XML-RPC: block anonymous batch requests, turn off XML-RPC or only pingbacks, limit the REST API for visitors with your own list.
+* HTTPS and cookies: redirect to HTTPS, HSTS, fix mixed content without changing posts, Secure, HttpOnly and SameSite cookies.
+* Information: clean error pages with your own text, no version details.
+* Security headers: X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy and the Cross-Origin policies.
+
+= Test my site =
+
+Looks for username leaks, open gaps, old encryption (SSL 3.0, TLS 1.0 and 1.1) and weak ciphers, and gives advice on settings that only you or your host should change.
 
 = What it does not do =
 
@@ -44,13 +50,23 @@ The admin screen is built with esbuild from the files in the `app` folder. The c
 
 = Which servers are supported? =
 
-Apache rules are written for you and tested. On Nginx, Hardensense shows the lines to copy instead. Other servers have not been tested yet.
+Apache rules are written for you and tested. On Nginx, Hardensense shows the lines to copy and tests them. Other servers have not been tested yet.
 
 = What happens when I deactivate it? =
 
 Its rules are taken out of your .htaccess files. Your own lines stay as they were.
 
+= Will it work with my other plugins? =
+
+Most controls do not touch other plugins. Each control says what it may break, and a control marked "Test first" needs a look at your forms, shop and logins afterwards.
+
 == Changelog ==
+
+= 0.2.0 =
+* 20 new controls: usernames, login messages, sensitive files, XML-RPC, pingbacks, REST limits, HTTPS, cookies, error pages, version details and security headers.
+* Test my site, with a username leak scan, a TLS check and advice.
+* One-minute set-up.
+* Controls that your server or another plugin already closed are shown as closed.
 
 = 0.1.0 =
 * First development version: four controls, snapshots, tested changes with automatic rollback, and WP-CLI commands.

@@ -27,6 +27,13 @@ final class Rest_Batch extends Module {
 	/**
 	 * {@inheritDoc}
 	 */
+	public function group() {
+		return 'rest';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
 	public function weight() {
 		return 10;
 	}

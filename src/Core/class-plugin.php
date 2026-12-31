@@ -15,6 +15,7 @@ use Hardensense\Apply\Snapshots;
 use Hardensense\Apply\Storage;
 use Hardensense\Cli\Command;
 use Hardensense\Modules;
+use Hardensense\Modules\Module;
 use Hardensense\Rest\Controller;
 use Hardensense\Server\Detector;
 use Hardensense\Server\Rules;
@@ -92,10 +93,13 @@ final class Plugin {
 	 */
 	private function __construct() {
 		$this->registry = new Registry();
-		$this->registry->add( new Modules\Rest_Batch() );
-		$this->registry->add( new Modules\Uploads_Php() );
-		$this->registry->add( new Modules\Directory_Listing() );
-		$this->registry->add( new Modules\File_Editor() );
+		foreach ( array( 'Rest_Batch', 'Uploads_Php', 'Sensitive_Files', 'Https_Redirect', 'User_Enum', 'Login_Errors', 'Xmlrpc', 'Pingbacks', 'Cookies', 'Directory_Listing', 'File_Editor', 'Error_Pages', 'Version_Info', 'Http_Methods', 'Rest_Visitors' ) as $name ) {
+			$class = 'Hardensense\\Modules\\' . $name;
+			$this->registry->add( new $class() );
+		}
+		foreach ( Modules\Security_Header::NAMES as $id => $name ) {
+			$this->registry->add( new Modules\Security_Header( $id ) );
+		}
 
 		$this->settings  = new Settings( $this->registry );
 		$this->rules     = new Rules( new Detector() );
@@ -111,9 +115,8 @@ final class Plugin {
 		if ( Safe_Mode::is_on() ) {
 			add_action( 'init', array( $this, 'enforce_off_switch' ), 1 );
 		} else {
-			foreach ( $this->settings->active_modules( $this->settings->get() ) as $module ) {
-				$module->register();
-			}
+			// Runs before other init callbacks. Any earlier and translations are not ready.
+			add_action( 'init', array( $this, 'register_modules' ), -10 );
 			add_action( 'init', array( $this->runner, 'recover_abandoned' ), 1 );
 		}
 
@@ -124,6 +127,32 @@ final class Plugin {
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 'hardensense', new Command( $this ) );
 		}
+	}
+
+	/**
+	 * Hooks in the controls that are on.
+	 */
+	public function register_modules() {
+		foreach ( $this->settings->active_modules( $this->settings->get() ) as $module ) {
+			$module->register();
+		}
+	}
+
+	/**
+	 * Controls that count as a gap and are still open.
+	 *
+	 * @return int
+	 */
+	public function open_gaps() {
+		$active = Safe_Mode::is_on() ? array() : $this->settings->active_modules( $this->settings->get() );
+		$checks = (array) Store::get( Store::CHECKS, array() );
+		$gaps   = 0;
+		foreach ( $this->registry->all() as $id => $module ) {
+			$state = isset( $checks[ $id ]['state'] ) ? $checks[ $id ]['state'] : Module::UNKNOWN;
+			$open  = isset( $active[ $id ] ) ? Module::INEFFECTIVE === $state : Module::VERIFIED !== $state;
+			$gaps += $module->counts() && $open ? 1 : 0;
+		}
+		return $gaps;
 	}
 
 	/**

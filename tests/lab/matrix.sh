@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the integration tests on 13 fresh sites, five at a time. Results go to dist/test-logs.
 cd "$(dirname "$0")"; export LOGS=$PWD/../../dist/test-logs; mkdir -p $LOGS; rm -f $LOGS/*
-one(){ ./site.sh $1 $2 $3 $4 $5 >$LOGS/$1.log 2>&1 && python3 ../integration/run.py $1 $4 $5 >>$LOGS/$1.log 2>&1; docker rm -f $1 >/dev/null 2>&1; }
+one(){ ./site.sh $1 $2 $3 $4 $5 >$LOGS/$1.log 2>&1 && python3 ../integration/run.py $1 $4 $5 >>$LOGS/$1.log 2>&1; ./site.sh $1 $2 $3 $4 $5 >>$LOGS/$1.log 2>&1 && python3 ../integration/hardening.py $1 $4 $5 >>$LOGS/$1.log 2>&1; docker rm -f $1 >/dev/null 2>&1; }
 export -f one
 P=wordpress:6.1-php7.4-apache
 cat <<L | xargs -P 5 -L 1 bash -c 'one "$@"' _
