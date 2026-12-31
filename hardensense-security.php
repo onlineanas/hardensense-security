@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Hardensense Security
  * Description:       Reversible security hardening. Every change is explained, tested on your live site and undone automatically if it breaks something.
- * Version:           0.2.0
+ * Version:           0.3.0
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Hardensense contributors
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'HARDENSENSE_VERSION', '0.2.0' );
+define( 'HARDENSENSE_VERSION', '0.3.0' );
 define( 'HARDENSENSE_FILE', __FILE__ );
 define( 'HARDENSENSE_DIR', __DIR__ );
 

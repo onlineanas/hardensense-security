@@ -58,7 +58,7 @@ probes = {
 tls = {
     "https_redirect": lambda: v.get("/hello/?a=1", base="http://localhost")[0] == 301 and v.get("/hello/?a=1", base="http://localhost")[2]["Location"] == "https://localhost/hello/?a=1",
     "header_hsts": lambda: one("Strict-Transport-Security", "max-age=86400"),
-    "header_upgrade": lambda: "upgrade-insecure-requests" in v.get("/")[2].get("Content-Security-Policy", ""),
+    "header_upgrade": lambda: all("upgrade-insecure-requests" in " ".join(v.get(p)[2].get_all("Content-Security-Policy") or []) for p in ("/", "/wp-login.php")),
 }
 if HTTPS: probes.update(tls)
 wpv = wp("core version")[1].strip()

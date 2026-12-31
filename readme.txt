@@ -1,10 +1,10 @@
 === Hardensense Security ===
-Contributors: onlineanas
+Contributors: ianas
 Tags: security, hardening, htaccess, rest api, backup
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.2.0
+Stable tag: 0.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,7 +21,7 @@ Hardensense shows which common gaps are open on your site and closes them one sw
 * Your posts, pages, comments and design are never changed.
 * No tracking, ads or locked features, and no requests to other services.
 
-= 24 controls =
+= 26 controls =
 
 * Users and login: stop username scans, one message for failed logins, no file editors.
 * Server and files: no PHP in uploads, no access to logs, backups and other sensitive files, no directory listing, no TRACE requests.
@@ -29,6 +29,7 @@ Hardensense shows which common gaps are open on your site and closes them one sw
 * HTTPS and cookies: redirect to HTTPS, HSTS, fix mixed content without changing posts, Secure, HttpOnly and SameSite cookies.
 * Information: clean error pages with your own text, no version details.
 * Security headers: X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy and the Cross-Origin policies.
+* Content Security Policy: a builder that starts by only watching, collects what would be blocked, and has ready lists for services such as Google Fonts, YouTube, Stripe and PayPal.
 
 = Test my site =
 
@@ -60,7 +61,19 @@ Its rules are taken out of your .htaccess files. Your own lines stay as they wer
 
 Most controls do not touch other plugins. Each control says what it may break, and a control marked "Test first" needs a look at your forms, shop and logins afterwards.
 
+= Does the Content Security Policy break my site? =
+
+It starts by only watching and blocks nothing. You see what would be blocked, allow what you know, and only then choose to block. One click goes back to watching.
+
+= What does it store about my visitors? =
+
+Nothing. Reports about blocked content hold the kind of content, the address of the other site and the time. There is no IP address, page or name in them.
+
 == Changelog ==
+
+= 0.3.0 =
+* Content Security Policy builder for the website and for the admin, with reports, one-button approval and lists for 11 services.
+* Fixed: "Load everything over HTTPS" had no effect on the login page and the admin of WordPress 7.2.
 
 = 0.2.0 =
 * 20 new controls: usernames, login messages, sensitive files, XML-RPC, pingbacks, REST limits, HTTPS, cookies, error pages, version details and security headers.

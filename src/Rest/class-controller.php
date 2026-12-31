@@ -12,6 +12,9 @@ use Hardensense\Core\Permissions;
 use Hardensense\Core\Plugin;
 use Hardensense\Core\Safe_Mode;
 use Hardensense\Core\Store;
+use Hardensense\Headers\Csp_Reports;
+use Hardensense\Headers\Sources;
+use Hardensense\Modules\Csp;
 use Hardensense\Modules\Module;
 use Hardensense\Scan\Report;
 use WP_Error;
@@ -65,6 +68,23 @@ final class Controller {
 
 		$this->route( '/state', 'GET', 'state' );
 		$this->route( '/verify', 'POST', 'verify' );
+		$this->route( '/csp-clear', 'POST', 'csp_clear' );
+		register_rest_route(
+			self::NS,
+			'/csp-report',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'csp_report' ),
+				'permission_callback' => '__return_true', // Browsers send these without a login. See Csp_Reports for the limits.
+				'args'                => array(
+					'policy' => array(
+						'type'     => 'string',
+						'required' => true,
+						'enum'     => array( 'front', 'admin' ),
+					),
+				),
+			)
+		);
 		$this->route( '/export', 'GET', 'export' );
 		$this->route( '/pulse', 'GET', 'pulse', array( 'change_id' => $change_id ) );
 		$this->route(
@@ -145,7 +165,7 @@ final class Controller {
 			$known  = isset( $checks[ $id ]['state'] ) ? $checks[ $id ]['state'] : '';
 			$status = Module::VERIFIED === $known ? 'elsewhere' : ( Module::INEFFECTIVE === $known ? 'open' : 'unchecked' );
 			if ( isset( $active[ $id ] ) ) {
-				$status = Module::VERIFIED === $known ? 'closed' : ( Module::INEFFECTIVE === $known ? 'ineffective' : 'untested' );
+				$status = Module::VERIFIED === $known ? ( $module->only_watches() ? 'watching' : 'closed' ) : ( Module::INEFFECTIVE === $known ? 'ineffective' : 'untested' );
 			}
 			$controls[] = array(
 				'id'          => $id,
@@ -160,6 +180,8 @@ final class Controller {
 				'options'     => self::listed( $module->options() ),
 				'values'      => isset( $settings['options'][ $id ] ) ? $settings['options'][ $id ] : new \stdClass(),
 				'snippet'     => $module->snippet( $server ),
+				'policy'      => $module instanceof Csp ? $module->policy( '…' ) : '',
+				'reports'     => $module instanceof Csp ? $this->open_reports( $module ) : array(),
 			);
 		}
 		$history = array();
@@ -178,6 +200,48 @@ final class Controller {
 			'report'     => Store::get( Store::REPORT ),
 			'history'    => $history,
 		);
+	}
+
+	/**
+	 * What browsers reported and the policy still does not allow, newest first.
+	 *
+	 * @param Csp $module Policy.
+	 * @return array
+	 */
+	private function open_reports( Csp $module ) {
+		$open = array();
+		foreach ( Csp_Reports::all() as $report ) {
+			if ( 'csp_' . $report['policy'] === $module->id() && ! $module->allows( $report['directive'], $report['source'] ) ) {
+				$report['addable'] = in_array( $report['directive'], Sources::DIRECTIVES, true ) && Sources::valid( $report['source'], $report['directive'] );
+				$open[]            = $report;
+			}
+		}
+		return array_reverse( $open );
+	}
+
+	/**
+	 * Takes in a report from a browser. The answer is always the same, so that it tells a sender nothing.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return \WP_REST_Response
+	 */
+	public function csp_report( WP_REST_Request $request ) {
+		$id       = 'csp_' . $request['policy'];
+		$settings = $this->plugin->settings->get();
+		if ( ! Safe_Mode::is_on() && ! $settings['paused'] && $settings['modules'][ $id ] ) {
+			Csp_Reports::take( $request['policy'], $request->get_body() );
+		}
+		return new \WP_REST_Response( null, 204 );
+	}
+
+	/**
+	 * Empties the list of reports.
+	 *
+	 * @return array
+	 */
+	public function csp_clear() {
+		Store::delete( Store::CSP );
+		return $this->state();
 	}
 
 	/**

@@ -2,7 +2,7 @@
 
 <!-- Made by tools/features.php. Change the texts in src/Modules, then run it again. -->
 
-Hardensense has 24 controls. All are off until you turn them on. The risk label says how likely a control is to get in the way:
+Hardensense has 26 controls. All are off until you turn them on. The risk label says how likely a control is to get in the way:
 
 - **Safe**: fine on almost every site.
 - **Test first**: fine on most sites. Check your forms, shop and logins afterwards.
@@ -317,3 +317,55 @@ Other sites see your domain, not the full page address.
 | **What may break** | Affiliate or statistics tools that need the full address. |
 | **How to undo it** | Turn this off. The header is no longer sent. |
 | **WP-CLI name** | `header_referrer` |
+
+## Content Security Policy
+
+### Content Security Policy for your website
+
+Your pages only load scripts, styles and images from places you allow.
+
+| | |
+| --- | --- |
+| **Risk** | Advanced |
+| **What it does** | Sends a list of allowed places with every page. If an attacker adds code that loads from somewhere else, the browser refuses it. It starts by only watching, so nothing is blocked until you choose so. |
+| **What may break** | While it only watches: nothing. When it blocks: maps, videos, payments, chats, adverts and statistics that are not on the list. |
+| **How to undo it** | Choose “Only watch” to stop blocking at once, or turn this off. |
+| **Option: What to do** | Only watch, and block nothing; Block what is not allowed. Starts as: Only watch, and block nothing. |
+| **Option: Scripts written inside your pages** | Allow (needed by most sites); Only those that WordPress prints itself (strict). Starts as: Allow (needed by most sites). |
+| **Option: Scripts that turn text into code (eval)** | Don’t allow; Allow. Starts as: Don’t allow. |
+| **Option: Services you use** | Google Fonts; Google Analytics and Tag Manager; Google Maps; Google reCAPTCHA; hCaptcha; Cloudflare Turnstile; YouTube; Vimeo; Stripe; PayPal; Jetpack Stats. Starts as: `empty`. |
+| **Option: Scripts from** | Starts as: `empty`. |
+| **Option: Styles from** | Starts as: `empty`. |
+| **Option: Images from** | Starts as: `empty`. |
+| **Option: Fonts from** | Starts as: `empty`. |
+| **Option: Scripts may connect to** | Starts as: `empty`. |
+| **Option: Embedded pages from** | Starts as: `empty`. |
+| **Option: Video and sound from** | Starts as: `empty`. |
+| **Option: Forms may send to** | Starts as: `empty`. |
+| **Option: Sites that may show yours in a frame** | Starts as: `empty`. |
+| **Option: Everything else from** | Starts as: `empty`. |
+| **WP-CLI name** | `csp_front` |
+
+### Content Security Policy for the admin
+
+The same for the admin and the login page. Best left on “Only watch”.
+
+| | |
+| --- | --- |
+| **Risk** | Advanced |
+| **What it does** | Sends a separate list with the admin and the login page. The Hardensense screens are never blocked, so you can always change this back. |
+| **What may break** | While it only watches: nothing. When it blocks: plugin screens that load things from other sites, and some logins through another service. |
+| **How to undo it** | Choose “Only watch” to stop blocking at once, or turn this off. |
+| **Option: What to do** | Only watch, and block nothing; Block what is not allowed. Starts as: Only watch, and block nothing. |
+| **Option: Scripts that turn text into code (eval)** | Don’t allow; Allow. Starts as: Allow. |
+| **Option: Services you use** | Google Fonts; Google Analytics and Tag Manager; Google Maps; Google reCAPTCHA; hCaptcha; Cloudflare Turnstile; YouTube; Vimeo; Stripe; PayPal; Jetpack Stats. Starts as: `empty`. |
+| **Option: Scripts from** | Starts as: `empty`. |
+| **Option: Styles from** | Starts as: `empty`. |
+| **Option: Images from** | Starts as: `empty`. |
+| **Option: Fonts from** | Starts as: `empty`. |
+| **Option: Scripts may connect to** | Starts as: `empty`. |
+| **Option: Embedded pages from** | Starts as: `empty`. |
+| **Option: Video and sound from** | Starts as: `empty`. |
+| **Option: Forms may send to** | Starts as: `empty`. |
+| **Option: Everything else from** | Starts as: `empty`. |
+| **WP-CLI name** | `csp_admin` |

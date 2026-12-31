@@ -271,6 +271,13 @@ final class Security_Header extends Module {
 	 * {@inheritDoc}
 	 */
 	public function register() {
+		if ( 'upgrade' === $this->key ) {
+			// WordPress 7.2 sends a policy of its own with the admin and the login page, which replaces earlier ones.
+			add_action( 'template_redirect', array( $this, 'send' ), 0 );
+			add_action( 'admin_init', array( $this, 'send' ), PHP_INT_MAX );
+			add_action( 'login_init', array( $this, 'send' ), PHP_INT_MAX );
+			return;
+		}
 		// WordPress already keeps other sites from framing the admin and the login page.
 		$pages_only = in_array( $this->key, array( 'frame', 'coep' ), true );
 		add_action( $pages_only ? 'template_redirect' : 'init', array( $this, 'send' ), 0 );

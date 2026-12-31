@@ -2,7 +2,7 @@
 
 Hardensense is a free WordPress plugin that finds common security gaps on your site and closes them one switch at a time. Every change is tested on your live site and undone by itself if a page breaks.
 
-**Status: early development (0.2.0). Please do not use it on a live site yet.** It is not on WordPress.org yet.
+**Status: early development (0.3.0). Please do not use it on a live site yet.** It is not on WordPress.org yet.
 
 WordPress 6.2 to 7.2 · PHP 7.4 to 8.6 · Apache and Nginx · Multisite · GPL-2.0-or-later
 
@@ -55,6 +55,22 @@ All of these work today. [Every control in detail](docs/FEATURES.md) lists the o
 | Cross-Origin-Opener-Policy | Reaching into your window from another site | Popups that wait for an answer | Test first |
 | Cross-Origin-Resource-Policy | Other sites that load your files | Images in newsletters | Advanced |
 | Cross-Origin-Embedder-Policy | Embeds that have not agreed to it | Most videos, maps and adverts | Advanced |
+| **Content Security Policy** | | | |
+| Policy for your website | Code and content that load from places you did not allow | Nothing while it only watches. When it blocks: services that are not on your list. | Advanced |
+| Policy for the admin and login page | The same for the admin | Plugin screens that load things from other sites | Advanced |
+
+### Content Security Policy builder
+
+A Content Security Policy is a list of places your pages may load from. If an attacker adds code that loads from somewhere else, the browser refuses it.
+
+- **Starts by only watching.** Nothing is blocked until you choose so, and one click goes back to watching.
+- **Collects what would be blocked**, and lets you allow each address with one button. Nothing is allowed by itself, because anyone can send a false report.
+- **Ready lists for 11 services:** Google Fonts, Analytics and Tag Manager, Maps, reCAPTCHA, hCaptcha, Cloudflare Turnstile, YouTube, Vimeo, Stripe, PayPal and Jetpack Stats.
+- **Your own addresses** for scripts, styles, images, fonts, connections, embeds, media, forms and frames. Each one is checked.
+- **Strict mode** for scripts inside the page, on WordPress 6.4 and later. Only scripts that WordPress prints itself run. Themes and plugins can mark their own with `apply_filters( 'hardensense_csp_nonce', '' )`.
+- **Never locks you out.** The Hardensense screens are never blocked.
+
+Good to know: most sites have to allow scripts inside the page, and that leaves part of the protection out. A shop with WooCommerce needs “eval” for products with choices, such as a size.
 
 **Test my site** checks all of the above and also:
 
@@ -73,6 +89,8 @@ All of these work today. [Every control in detail](docs/FEATURES.md) lists the o
 | ![Test results](docs/images/test.png) | ![Review dialog](docs/images/review.png) |
 | **Security headers** | **Go back to an earlier state** |
 | ![Headers screen](docs/images/headers.png) | ![Backups screen](docs/images/backups.png) |
+| **Content Security Policy, watching** | |
+| ![Policy with reports](docs/images/csp.png) | |
 
 ## Install
 
@@ -142,19 +160,20 @@ wp hardensense off | resume           emergency off, and back on
 
 | Test | Result |
 | --- | --- |
-| 11 single sites, WordPress 6.2 to 7.2 with PHP 7.4 to 8.6, two test sets on each | All passed |
+| 11 single sites, WordPress 6.2 to 7.2 with PHP 7.4 to 8.6, three test sets on each | All passed |
 | 2 networks (multisite), WordPress 6.2 and 7.2 | All passed |
 | HTTPS site, with redirect, HSTS and TLS check | 95 of 95 |
+| Content Security Policy blocking, with Contact Form 7, WooCommerce and Elementor in a browser | Form, cart, checkout and editor worked |
 | Nginx, with the copied lines | 16 of 16 |
 | Beside 11 older plugin versions, such as WooCommerce 7.5, Jetpack 11.9 and Wordfence 7.9 | All passed |
 | Database stopped in the middle of a change | 13 of 13, nothing lost |
-| Admin screens in Chromium, on WordPress 6.2 and 7.2 | 17 of 17 on each |
+| Admin screens in Chromium, on WordPress 6.2 and 7.2 | 30 of 30 on each |
 
 [The full test report](docs/TESTING.md) lists every set-up and **what is not tested yet**.
 
 ## Privacy
 
-No tracking, no adverts, no locked features and no requests to other services. Tests only open your own site.
+No tracking, no adverts, no locked features and no requests to other services. Tests only open your own site. When you turn a Content Security Policy on, your visitors’ browsers report blocked content to your own site. Hardensense keeps only the kind of content, the address of the other site and the time, for at most 100 entries. It keeps no visitor, page or IP address.
 
 ## Limits
 
@@ -162,7 +181,6 @@ Hardening makes attacks harder. It does not remove malware, and it does not repl
 
 ## Planned, not in the plugin yet
 
-- Content Security Policy builder that starts in report-only mode
 - Vulnerability check for WordPress, PHP, plugins and themes with a suggested fix, using your own free API key
 - File check against the official WordPress.org checksums, and quarantine for phpinfo files
 - Login limits, two-factor login, password rules, application password control and an optional login address
@@ -178,6 +196,7 @@ Bug reports, tests on other hosts, translations and code are welcome. Start with
 | `src/Modules` | One class for each control |
 | `src/Apply` | Snapshots, live tests and rollback |
 | `src/Server` | Server detection and rule files |
+| `src/Headers` | Content Security Policy sources and reports |
 | `src/Scan` | Test my site |
 | `app/src` | Admin screens (React) |
 | `tests` | Unit, integration and browser tests, and the Docker lab |

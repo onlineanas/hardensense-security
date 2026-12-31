@@ -21,6 +21,7 @@ final class Store {
 	const CHECKS   = 'hardensense_checks';
 	const STORAGE  = 'hardensense_storage';
 	const REPORT   = 'hardensense_report';
+	const CSP      = 'hardensense_csp_reports';
 
 	/**
 	 * Every option the plugin creates.
@@ -28,7 +29,7 @@ final class Store {
 	 * @return string[]
 	 */
 	public static function keys() {
-		return array( self::SETTINGS, self::HISTORY, self::PENDING, self::CONFIRM, self::CHECKS, self::STORAGE, self::REPORT );
+		return array( self::SETTINGS, self::HISTORY, self::PENDING, self::CONFIRM, self::CHECKS, self::STORAGE, self::REPORT, self::CSP );
 	}
 
 	/**

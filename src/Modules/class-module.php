@@ -95,6 +95,15 @@ abstract class Module {
 	}
 
 	/**
+	 * Whether the control only reports with the chosen options, and closes nothing.
+	 *
+	 * @return bool
+	 */
+	public function only_watches() {
+		return false;
+	}
+
+	/**
 	 * Copy of the control with the user's options.
 	 *
 	 * @param array $options Valid options.

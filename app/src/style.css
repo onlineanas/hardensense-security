@@ -69,4 +69,10 @@
 .hardensense-sites button { display: grid; align-content: start; gap: 4px; padding: 20px; text-align: start; font: inherit; color: #50575e; background: #fff; border: 1px solid #949494; border-radius: 8px; cursor: pointer; }
 .hardensense-sites button:hover { border-color: #2145e6; }
 .hardensense-sites strong { font-size: 15px; color: #1d2327; }
+.hardensense-status.is-watching { color: #634200; font-weight: 600; }
+.hardensense-sources { display: grid; gap: 12px 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); margin-top: 12px; }
+.hardensense .hardensense-wrong { color: #86200f; }
+.hardensense-reports { margin-top: 16px; }
+.hardensense-reports h4 { margin: 0; font-size: 14px; }
+.hardensense-reports .components-button { margin-top: 0; }
 @media (max-width: 600px) { .hardensense-hero { padding: 20px 24px; } .hardensense-card { padding: 16px 20px; } .hardensense nav a { padding: 12px; } .hardensense-card .is-link { min-height: 44px; } }

@@ -22,6 +22,10 @@ def content():
     """Checksum of everything the site owner wrote."""
     q = 'checksum table ' + ','.join(f'`{NAME}`.wp_{t}' for t in ('posts', 'postmeta', 'terms', 'term_relationships', 'comments', 'links'))
     return subprocess.run(['docker', 'exec', 'labdb', 'mariadb', '-uroot', '-px', '-Ne', q], capture_output=True, text=True).stdout
+def rows():
+    """The posts and their extra fields, to show what changed when the checksums differ."""
+    q = f'select id, post_type, post_status, post_name, post_modified from `{NAME}`.wp_posts; select * from `{NAME}`.wp_postmeta'
+    return subprocess.run(['docker', 'exec', 'labdb', 'mariadb', '-uroot', '-px', '-Ne', q], capture_output=True, text=True).stdout
 def ok(name, cond, info=""):
     results.append(bool(cond))
     print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  -> {str(info)[:600]}"), flush=True)

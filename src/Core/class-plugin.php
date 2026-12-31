@@ -101,6 +101,9 @@ final class Plugin {
 			$this->registry->add( new Modules\Security_Header( $id ) );
 		}
 
+		$this->registry->add( new Modules\Csp( 'front' ) );
+		$this->registry->add( new Modules\Csp( 'admin' ) );
+
 		$this->settings  = new Settings( $this->registry );
 		$this->rules     = new Rules( new Detector() );
 		$this->history   = new History();

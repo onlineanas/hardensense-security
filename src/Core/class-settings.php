@@ -7,6 +7,8 @@
 
 namespace Hardensense\Core;
 
+use Hardensense\Headers\Sources;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -96,6 +98,14 @@ final class Settings {
 				}
 				$lines = array_map( 'trim', array_filter( $value, 'is_string' ) );
 				return array_slice( array_values( array_unique( preg_grep( '#^/[A-Za-z0-9_.*/-]{1,100}$#', $lines ) ) ), 0, 50 );
+			case 'sources':
+				$lines = array();
+				foreach ( is_array( $value ) ? array_slice( $value, 0, 200 ) : array() as $line ) {
+					if ( is_string( $line ) && Sources::valid( trim( $line ), $option['directive'] ) ) {
+						$lines[] = trim( $line );
+					}
+				}
+				return array_slice( array_values( array_unique( $lines ) ), 0, 50 );
 			default:
 				$text = is_string( $value ) ? sanitize_text_field( $value ) : '';
 				return '' === $text ? $option['default'] : ( function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 200 ) : substr( $text, 0, 200 ) );

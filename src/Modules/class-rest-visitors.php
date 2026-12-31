@@ -105,7 +105,7 @@ final class Rest_Visitors extends Module {
 	 * @return mixed
 	 */
 	public function refuse( $result, $server, $request ) {
-		if ( is_user_logged_in() || ! defined( 'REST_REQUEST' ) || $this->allows( $request->get_route() ) ) {
+		if ( is_user_logged_in() || ! defined( 'REST_REQUEST' ) || '/hardensense/v1/csp-report' === $request->get_route() || $this->allows( $request->get_route() ) ) {
 			return $result;
 		}
 		return new \WP_Error( 'hardensense_rest_refused', __( 'Log in to use this part of the site.', 'hardensense-security' ), array( 'status' => 401 ) );
